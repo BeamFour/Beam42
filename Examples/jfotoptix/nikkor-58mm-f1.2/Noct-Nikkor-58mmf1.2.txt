@@ -26,3 +26,100 @@ Bf	37.78
 1	84.12	3.423989	-4.9391634E-7	-1.11125335E-9	1.4162813E-12	-8.428294E-16
 [notes]
 version 52c
+[trial 6]
+fields            0 to 1 step 0.1
+vignetting            set-vig frozen
+check-spot-apertures  no
+vary curvatures       all
+vary aspherics        0  K  1:1e6  2:1e9  3:1e11  4:1e14
+vary thicknesses      all
+constrain curvatures  	1.0
+constrain edges			2.0
+constrain thicknesses 	1.0
+goal mtf   10 sag   73 73 73 70 63 57 51 47 54 51 42
+goal mtf   10 tan   73 73 72 71 69 67 65 61 53 44 37
+goal mtf   20 sag   54 52 50 42 30 22 19 17 22 24 21
+goal mtf   20 tan   54 52 50 47 43 38 29 20 10 11 16
+goal mtf   40 sag   27 25 23 21 17 15 13 12 13 11  8
+goal mtf   40 tan   27 25 23 18 11  6  4  4  4  4  2
+outdir                try6
+[trial 7]
+fields            0 to 1 step 0.1
+wavelengths             d C e F g  weights standard
+vignetting            set-vig frozen
+check-spot-apertures  no
+vary curvatures       all
+vary aspherics        existing
+vary thicknesses      all
+constrain curvatures  	1.0
+constrain edges			2.0
+constrain thicknesses 	1.0
+goal mtf   10 sag   73 73 73 70 63 57 51 47 54 51 42
+goal mtf   10 tan   73 73 72 71 69 67 65 61 53 44 37
+goal mtf   20 sag   54 52 50 42 30 22 19 17 22 24 21
+goal mtf   20 tan   54 52 50 47 43 38 29 20 10 11 16
+goal mtf   40 sag   27 25 23 21 17 15 13 12 13 11  8
+goal mtf   40 tan   27 25 23 18 11  6  4  4  4  4  2
+outdir                try7
+[trial 8]
+fields            0 to 1 step 0.1
+wavelengths             d C e F g  weights standard
+vignetting            set-vig frozen
+check-spot-apertures  no
+vary curvatures       all
+vary aspherics        existing
+vary thicknesses      all
+constrain curvatures  	1.0
+constrain edges			2.0
+constrain thicknesses 	1.0
+goal mtf   10 sag   73 73 73 70 63 57 51 47 54 51 42
+goal mtf   10 tan   73 73 72 71 69 67 65 61 53 44 37
+goal mtf   20 sag   54 52 50 42 30 22 19 17 22 24 21
+goal mtf   20 tan   54 52 50 47 43 38 29 20 10 11 16
+#goal mtf   40 sag   27 25 23 21 17 15 13 12 13 11  8
+#goal mtf   40 tan   27 25 23 18 11  6  4  4  4  4  2
+outdir                try8
+[trial 9]
+fields            0 to 1 step 0.1
+#wavelengths             d C e F g  weights standard
+vignetting            set-vig frozen
+check-spot-apertures  no
+vary curvatures       all
+vary aspherics        existing
+vary thicknesses      all
+constrain curvatures  	1.0
+constrain edges			2.0
+constrain thicknesses 	1.0
+goal mtf   10 sag   73 73 73 70 63 57 51 47 54 51 42
+goal mtf   10 tan   73 73 72 71 69 67 65 61 53 44 37
+goal mtf   20 sag   54 52 50 42 30 22 19 17 22 24 21
+goal mtf   20 tan   54 52 50 47 43 38 29 20 10 11 16
+#goal mtf   40 sag   27 25 23 21 17 15 13 12 13 11  8
+#goal mtf   40 tan   27 25 23 18 11  6  4  4  4  4  2
+outdir                try9
+[trial 10]
+solver ftol             1.0E-4
+#solver xtol             0
+solver gtol             1E-04
+#solver max-evaluations  20
+fields            0 to 1 step 0.1
+wavelengths             d C e F g  weights standard
+vignetting            set-vig frozen
+check-spot-apertures  no
+vary curvatures       all
+vary aspherics        existing
+vary thicknesses      all
+constrain curvatures  	1.0
+constrain edges			2.0
+constrain thicknesses 	1.0
+goal mtf   10 sag   73 73 73 70 63 57 51 47 54 51 42
+goal mtf   10 tan   73 73 72 71 69 67 65 61 53 44 37
+#goal mtf   20 sag   54 52 50 42 30 22 19 17 22 24 21
+#goal mtf   20 tan   54 52 50 47 43 38 29 20 10 11 16
+#goal mtf   40 sag   27 25 23 21 17 15 13 12 13 11  8
+#goal mtf   40 tan   27 25 23 18 11  6  4  4  4  4  2
+goal spot sampling gaussian 6 12
+#goal spot-rms  35 35 35 35 35 35 40 45 50 55 55
+#goal spot-rms weights 0.05 0.05 0.05 0.05 0.1 0.1 0.1 0.1 0.1 0.1 0.1
+goal spot-rms field 0.9 1.0 target 55 55 weight 0.1 0.1
+outdir                try10

@@ -609,6 +609,71 @@ class OptimizationTrialTest {
         assertEquals(builder.toTrial(1), restored.toTrial(1));
     }
 
+    /**
+     * A spot-rms target on named fields only. Fields are named by value, as
+     * {@code goal contrast balance} names them, so {@code field 1} is the full field.
+     * Unnamed fields keep weight zero, which is how the selection reaches the builder.
+     */
+    @Test
+    void spotRmsCanTargetNamedFieldsOnly() throws Exception {
+        String head = "[trial 1]\nfields 0 0.3 0.7 1.0\n"
+                + "goal mtf 20 sag 50 50 50 50\ngoal mtf 20 tan 50 50 50 50\n";
+
+        var one = read(withTrials(SUMMICRON, head + "goal spot-rms field 0.7 target 50\n"));
+        var spotGoals = Arrays.stream(one.build().goals())
+                .filter(GoalSpotRMS.class::isInstance)
+                .map(GoalSpotRMS.class::cast)
+                .toArray(GoalSpotRMS[]::new);
+        assertEquals(4, spotGoals.length, "every field still gets a goal");
+        assertArrayEquals(new double[]{0.0, 0.0, 1.0, 0.0},
+                Arrays.stream(spotGoals).mapToDouble(goal -> goal._weight).toArray());
+        assertEquals(50.0, spotGoals[2]._target, 1.0e-12, "microns, as the row gives them");
+
+        // A list of fields with their targets, and one weight each.
+        var list = read(withTrials(SUMMICRON,
+                head + "goal spot-rms field 0.3 0.7 target 30 50 weight 2 0.5\n"));
+        assertArrayEquals(new double[]{0.0, 2.0, 0.5, 0.0}, spotWeights(list));
+
+        // A single weight applies to every field the row names.
+        var shared = read(withTrials(SUMMICRON,
+                head + "goal spot-rms field 0.3 0.7 target 30 50 weight 2\n"));
+        assertArrayEquals(new double[]{0.0, 2.0, 2.0, 0.0}, spotWeights(shared));
+
+        // Several rows accumulate, and the canonical form is the per-field row pair.
+        var rows = read(withTrials(SUMMICRON,
+                head + "goal spot-rms field 0.3 target 30\ngoal spot-rms field 1 target 90\n"));
+        String canonical = rows.toTrial(1);
+        assertTrue(canonical.contains("goal spot-rms         0 30 0 90"), canonical);
+        assertTrue(canonical.contains("goal spot-rms         weights 0 1 0 1"), canonical);
+        assertEquals(canonical, read(withTrials(SUMMICRON, canonical)).toTrial(1));
+    }
+
+    private static double[] spotWeights(OptimizationBuilder builder) {
+        return Arrays.stream(builder.build().goals())
+                .filter(GoalSpotRMS.class::isInstance)
+                .mapToDouble(goal -> goal._weight)
+                .toArray();
+    }
+
+    @Test
+    void spotRmsFieldSelectionRejectsMistakes() throws Exception {
+        String head = "[trial 1]\nfields 0 0.3 0.7 1.0\n";
+        assertRejected(head + "goal spot-rms field 0.5 target 50\n",
+                "there is no field 0.5 in 'fields'");
+        assertRejected(head + "goal spot-rms field 0.3 0.7 target 50\n",
+                "expected 2 target(s) for 2 field(s), but found 1");
+        assertRejected(head + "goal spot-rms field 0.3 0.7 target 30 50 weight 1 2 3\n",
+                "expected one weight, or 2 weights, after 'weight', but found 3");
+        assertRejected(head + "goal spot-rms field 0.3 target 30\ngoal spot-rms field 0.3 target 40\n",
+                "field 0.3 is given more than once");
+        assertRejected(head + "goal spot-rms 1 2 3 4\ngoal spot-rms field 0.3 target 30\n",
+                "either per field with 'field ... target ...' or as one row of targets");
+        assertRejected(head + "goal spot-rms field 0.3 target -1\n",
+                "spot targets must be finite and non-negative");
+        assertRejected(head + "goal spot-rms field 0.3\n",
+                "expected 'goal spot-rms field <values> target <targets>'");
+    }
+
     @Test
     void rejectsMistakes() throws Exception {
         assertRejected("[trial 1]\nfields 0\nfields 0\n", "'fields' is given more than once");

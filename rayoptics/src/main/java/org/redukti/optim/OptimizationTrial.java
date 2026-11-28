@@ -382,6 +382,12 @@ public final class OptimizationTrial {
 
     private record ParaxialGoal(int id, double target, double weight) {}
 
+    /**
+     * One {@code goal spot-rms field ... target ...} row: the field <em>values</em> it
+     * names, their targets in microns, and their weights.
+     */
+    private record SpotRmsSelection(double[] fields, double[] targets, double[] weights, int line) {}
+
     private static final class MtfRows {
         final int line;
         PerField sagittal, tangential, weights, sagittalWeights, tangentialWeights;
@@ -439,6 +445,8 @@ public final class OptimizationTrial {
 
         private PerField spotRms;
         private PerField spotRmsWeights;
+        /** 'goal spot-rms field <values> target <targets> [weight <weights>]' rows. */
+        private final List<SpotRmsSelection> spotRmsByField = new ArrayList<>();
         private PerField spotMaxRadius;
         private PerField spotMaxRadiusWeights;
         private PerField spotDeviation;
@@ -718,6 +726,9 @@ public final class OptimizationTrial {
                         once(line, "goal spot-rms weights");
                         spotRmsWeights = new PerField(numbers(line, w, 3), line);
                     }
+                    else if (lower(w[2]).equals("field")) {
+                        spotRmsByField.add(spotRmsSelection(line, w));
+                    }
                     else {
                         once(line, "goal spot-rms");
                         spotRms = new PerField(numbers(line, w, 2), line);
@@ -945,6 +956,27 @@ public final class OptimizationTrial {
                             () -> error(targets.line(), "spot targets must be finite and non-negative"));
             if (spotRmsWeights != null && spotRms == null)
                 throw error(spotRmsWeights.line(), "spot-rms weights need a 'goal spot-rms <targets>' line");
+            if (!spotRmsByField.isEmpty()) {
+                if (spotRms != null)
+                    throw error(spotRmsByField.get(0).line(),
+                            "give spot-rms targets either per field with 'field ... target ...'"
+                                    + " or as one row of targets, not both");
+                Set<Double> named = new HashSet<>();
+                for (var selection : spotRmsByField) {
+                    for (double field : selection.fields()) {
+                        int index = -1;
+                        for (int i = 0; i < fields.length; i++)
+                            if (fields[i] == field)
+                                index = i;
+                        if (index < 0)
+                            throw error(selection.line(),
+                                    "there is no field " + format(field) + " in 'fields'");
+                        if (!named.add(field))
+                            throw error(selection.line(),
+                                    "field " + format(field) + " is given more than once");
+                    }
+                }
+            }
             if (spotMaxRadiusWeights != null && spotMaxRadius == null)
                 throw error(spotMaxRadiusWeights.line(), "spot-max-radius weights need a 'goal spot-max-radius <targets>' line");
 
@@ -1122,6 +1154,23 @@ public final class OptimizationTrial {
             if (spotRms != null)
                 c.spotRmsGoals = new OptimizationBuilder.SpotGoals(
                         spotRms.values(), spotRmsWeights != null ? spotRmsWeights.values() : null);
+            else if (!spotRmsByField.isEmpty()) {
+                // Unnamed fields keep weight zero, which is how a per-field selection is
+                // expressed to the builder: every field has a goal, only some of them count.
+                double[] targets = new double[fields.length];
+                double[] weights = new double[fields.length];
+                for (var selection : spotRmsByField) {
+                    for (int k = 0; k < selection.fields().length; k++) {
+                        for (int i = 0; i < fields.length; i++) {
+                            if (fields[i] == selection.fields()[k]) {
+                                targets[i] = selection.targets()[k];
+                                weights[i] = selection.weights()[k];
+                            }
+                        }
+                    }
+                }
+                c.spotRmsGoals = new OptimizationBuilder.SpotGoals(targets, weights);
+            }
             if (spotMaxRadius != null)
                 c.spotMaxRadiusGoals = new OptimizationBuilder.SpotGoals(
                         spotMaxRadius.values(), spotMaxRadiusWeights != null ? spotMaxRadiusWeights.values() : null);
@@ -1302,6 +1351,56 @@ public final class OptimizationTrial {
             catch (IllegalArgumentException e) {
                 throw error(line, e.getMessage());
             }
+        }
+
+        /**
+         * 'goal spot-rms field &lt;values&gt; target &lt;targets&gt; [weight &lt;weights&gt;]'.
+         *
+         * <p>Fields are named by value, as {@code goal contrast balance} names them, so
+         * {@code field 1} is the full field rather than the second one. Lists must be the
+         * same length. The weights clause takes one weight per named field, or a single
+         * weight for all of them, and defaults to 1.
+         */
+        private SpotRmsSelection spotRmsSelection(int line, String[] w) {
+            List<Double> selected = new ArrayList<>();
+            int i = 2;
+            if (!lower(w[i]).equals("field"))
+                throw error(line, "expected 'goal spot-rms field <values> target <targets>'");
+            for (i = 3; i < w.length && !lower(w[i]).equals("target"); i++)
+                selected.add(number(line, w[i], "field"));
+            if (selected.isEmpty() || i >= w.length)
+                throw error(line, "expected 'goal spot-rms field <values> target <targets>'");
+
+            List<Double> targets = new ArrayList<>();
+            for (i = i + 1; i < w.length && !lower(w[i]).equals("weight"); i++)
+                targets.add(number(line, w[i], "target"));
+            if (targets.size() != selected.size())
+                throw error(line, "expected " + selected.size() + " target(s) for "
+                        + selected.size() + " field(s), but found " + targets.size());
+
+            double[] weights = new double[selected.size()];
+            Arrays.fill(weights, 1.0);
+            if (i < w.length) {
+                List<Double> given = new ArrayList<>();
+                for (i = i + 1; i < w.length; i++)
+                    given.add(nonNegative(line, w[i], "weight"));
+                if (given.size() == 1)
+                    Arrays.fill(weights, given.get(0));
+                else if (given.size() == selected.size())
+                    for (int k = 0; k < weights.length; k++) weights[k] = given.get(k);
+                else
+                    throw error(line, "expected one weight, or " + selected.size()
+                            + " weights, after 'weight', but found " + given.size());
+            }
+            double[] fieldValues = new double[selected.size()];
+            double[] targetValues = new double[selected.size()];
+            for (int k = 0; k < fieldValues.length; k++) {
+                fieldValues[k] = selected.get(k);
+                targetValues[k] = targets.get(k);
+                if (targetValues[k] < 0.0)
+                    throw error(line, "spot targets must be finite and non-negative");
+            }
+            return new SpotRmsSelection(fieldValues, targetValues, weights, line);
         }
 
         /** Field values, or 'fields a to b step s' written out with decimal steps. */

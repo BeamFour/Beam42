@@ -353,15 +353,37 @@ goal spot-rms weights 1 1 1 1
 goal spot sampling    gaussian 6 12
 ```
 
+A target on selected fields only, rather than one per field:
+
+```ini
+goal spot-rms field 0.7 target 50
+goal spot-rms field 0.3 0.7 target 30 50
+goal spot-rms field 0.3 0.7 target 30 50 weight 2 0.5
+```
+
 | Line | Meaning | Default |
 |---|---|---|
 | `goal spot-rms <targets>` | Target RMS spot radius per field, in microns. | |
+| `goal spot-rms field <values> target <targets> [weight <weights>]` | Targets for named fields only, in microns. See below. | weight 1 |
 | `goal spot-max-radius <targets>` | Target maximum spot radius per field, in microns. | |
 | `goal spot-rms\|spot-max-radius weights <weights>` | Weights for those targets. | 1 |
 | `goal spot-deviation <weights>` | Minimize RMS spot size through each ray's signed X and Y deviation, with one weight per field. The weights are normally far below 1; see [Choosing spot-deviation weights](#choosing-spot-deviation-weights). | |
 | `goal spot-deviation x\|y <weights>` | Separate X and Y weights; both rows are needed. | |
 | `goal spot sampling gaussian <rings> <spokes> [<inner radius>]` | Gaussian-quadrature spot pattern: rings >= 1, spokes >= 3, inner radius in [0, 1). | `gaussian 14 20` |
 | `goal spot sampling hexapolar <rings>` | Use hexapolar sampling; integer >= 1. Despite the Java parameter name `numRays`, this is a ring count, not a total ray count. | 64 rings when selected |
+
+The `field ... target ...` form names fields by **value**, the way
+`goal contrast balance` does, so `field 1` is the full field and not the second one. The
+two lists must be the same length, and a `weight` clause takes either one weight per named
+field or a single weight for all of them. Several such rows accumulate; naming the same
+field twice is rejected, as is combining this form with the one-target-per-field row.
+
+Fields the rows do not name get weight zero, which is exactly what writing the long form
+by hand would do - every field still has a goal, and only the named ones count. That is
+also how a trial is written back out: the canonical form is always the
+`goal spot-rms <targets>` and `weights` pair, so a trial read and written again states the
+selection as zero weights rather than as `field` rows. Zero weights cost nothing in the
+merit but do not save any tracing, since the spot analysis runs per field regardless.
 
 `spot-max-radius` switches the shared spot pattern to hexapolar, even when a Gaussian
 sampling line is present. This is a builder policy intended to include pupil-rim rays.

@@ -2,9 +2,8 @@
 title	US3948584 Example 4 Fig 3
 [variable distances]
 Focal Length	85
-Angle of View	40
-F-Number	1.5
 Angle of View	28.5
+F-Number	1.5
 Image Height	43.2
 Magnification	0
 Bf(o)   38.335

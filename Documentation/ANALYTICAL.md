@@ -1697,6 +1697,36 @@ Trial 3 result. Sagittal MTF at field 0.6 drops from 0.490 to 0.075 at
 from 76.30 to 184.74. The fixed stop-height f-number anchor used in the
 solve reports f/1.20849, while the rebuilt RayOptics model reports f/1.23729.
 
+## Noct Nikkor 58 mm f/1.2, version 5 Trial 6
+
+`FederNoctNikkorTrialTest` translates the parsed Trial 6 variables and
+goals into Feder. It uses all 66 geometric MTF targets at 10, 20 and
+40 cycles/mm, the fractional curvature, thickness and edge penalties,
+and the builder's EFL and f-number anchors. The MTF sum combines the
+five traced wavelengths equally, as the optimizer's geometric FFT goal
+does. Feder uses direct Fourier sums on fixed Gaussian launches. The
+f-number anchor holds the starting stop-ray height fixed.
+
+| Evaluation | Starting MTF SSE | Solved MTF SSE |
+| --- | ---: | ---: |
+| Frozen 12x24 solve grid | 4.15657 | 0.13710 |
+| Frozen 20x40 replay | 4.21058 | 0.14626 |
+| Fresh RayOptics 32x64, direct | 4.23861 | 0.16305 |
+| Fresh RayOptics trial sampling, histogram/FFT | 4.08666 | 0.16638 |
+
+MINPACK returned status 1. Total weighted SSE on 12x24 fell from
+4.15661 to 0.18436. An independent 8x16 solve reached 0.19233 on the
+fresh 32x64 direct metric. The 12x24 result keeps the fresh f-number
+at f/1.20000 and moves EFL from 58.00660 to 58.02717 mm. The minimum
+anchored edge gap is 1.22907 mm. The gap after prescription surface 12
+starts and stays at zero on axis. This trial uses soft edge penalties.
+
+Run `FederNoctNikkorTrialTest <output>` with the test classpath from the
+repository root to repeat the solve. The
+[Feder result](../Examples/jfotoptix/nikkor-58mm-f1.2/version5/Noct-Nikkor-58mmf1.2-feder-trial6.txt)
+was reloaded for the fresh evaluations. The routine test checks every
+Jacobian column against central differences on a 4x8 grid.
+
 ## Stages 1-4 review
 
 **Recorded** 2026-11-29 01:57 UTC (Europe/London)

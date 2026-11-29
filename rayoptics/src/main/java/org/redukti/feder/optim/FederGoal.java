@@ -4,12 +4,13 @@
 package org.redukti.feder.optim;
 
 import java.util.List;
+import org.redukti.feder.FederPerturbation;
 import org.redukti.feder.FederSystem;
 
 /** Optimization goals. Lengths use optical system units and MTF is a fraction. */
 public sealed interface FederGoal permits FederGoal.SpotRms, FederGoal.RayAberration,
         FederGoal.GeometricMtf, FederGoal.EdgeGap, FederGoal.EffectiveFocalLength,
-        FederGoal.FNumber {
+        FederGoal.FNumber, FederGoal.ParameterAnchor {
     double target();
     double weight();
 
@@ -107,6 +108,26 @@ public sealed interface FederGoal permits FederGoal.SpotRms, FederGoal.RayAberra
                     || !(target > 0.0))
                 throw new IllegalArgumentException("invalid f-number anchor");
             validateGoal(target, weight);
+        }
+    }
+
+    /**
+     * Anchors curvature or axial separation. Supply the penalty weight divided by
+     * the squared starting value to penalize fractional changes.
+     */
+    record ParameterAnchor(FederPerturbation.Parameter parameter, double target,
+                           double weight) implements FederGoal {
+        public ParameterAnchor {
+            if (!(parameter instanceof FederPerturbation.Curvature
+                    || parameter instanceof FederPerturbation.Separation)
+                    || parameter.surface() < 1 || target == 0.0)
+                throw new IllegalArgumentException("invalid curvature or separation anchor");
+            validateGoal(target, weight);
+        }
+
+        double value(FederSystem system) {
+            var surface = system.surfaces[parameter.surface()];
+            return parameter instanceof FederPerturbation.Curvature ? surface.c : surface.t;
         }
     }
 

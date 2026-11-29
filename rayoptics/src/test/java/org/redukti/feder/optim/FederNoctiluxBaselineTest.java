@@ -846,7 +846,7 @@ class FederNoctiluxBaselineTest {
                 maxCoarseChange, maxDenseChange);
     }
 
-    private static double directPolyMtf(List<SpotIntercepts> bands, double frequency, boolean sagittal) {
+    static double directPolyMtf(List<SpotIntercepts> bands, double frequency, boolean sagittal) {
         double cosine = 0, sine = 0;
         for (var band : bands) {
             double real = 0, imaginary = 0, total = 0;

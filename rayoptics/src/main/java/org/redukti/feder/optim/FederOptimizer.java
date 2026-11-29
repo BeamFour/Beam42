@@ -88,6 +88,9 @@ public final class FederOptimizer {
             } else if (goal instanceof FederGoal.FNumber fNumber) {
                 if (fNumber.stopSurface() >= image)
                     throw new IllegalArgumentException("f-number stop must be an optical surface");
+            } else if (goal instanceof FederGoal.ParameterAnchor anchor) {
+                if (anchor.parameter().surface() >= image)
+                    throw new IllegalArgumentException("anchor must lie on an optical surface");
             } else if (goal instanceof FederGoal.RayAberration aberration) {
                 checkRay(aberration.ray());
                 checkRay(aberration.referenceRay());
@@ -284,6 +287,8 @@ public final class FederOptimizer {
                 value = mtf(rays, mtf, null);
             } else if (goal instanceof FederGoal.EdgeGap gap) {
                 value = FederGoal.EdgeGap.gapAt(system, gap.surface(), gap.height());
+            } else if (goal instanceof FederGoal.ParameterAnchor anchor) {
+                value = anchor.value(system);
             } else if (goal instanceof FederGoal.EffectiveFocalLength) {
                 value = FederParaxial.trace(system, -1, null).focalLength(imageIndex(system));
             } else if (goal instanceof FederGoal.FNumber fNumber) {
@@ -340,6 +345,8 @@ public final class FederOptimizer {
                                 * derivatives[mtf.samples().get(k).ray()][axis];
                 } else if (goal instanceof FederGoal.EdgeGap gap) {
                     derivative = edgeDerivative(trial.system(), gap, variable.parameter());
+                } else if (goal instanceof FederGoal.ParameterAnchor anchor) {
+                    derivative = anchor.parameter().equals(variable.parameter()) ? 1.0 : 0.0;
                 } else if (goal instanceof FederGoal.EffectiveFocalLength) {
                     derivative = FederParaxial.trace(trial.system(), -1, variable.parameter())
                             .focalLengthDerivative(imageIndex(trial.system()));

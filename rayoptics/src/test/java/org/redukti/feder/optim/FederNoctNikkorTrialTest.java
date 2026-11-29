@@ -7,30 +7,17 @@ import org.junit.jupiter.api.Test;
 import org.redukti.analysis.SpotAnalysis;
 import org.redukti.analysis.SpotOptions;
 import org.redukti.analysis.SpotAnalysisResult;
-import org.redukti.feder.FederPerturbation;
-import org.redukti.feder.FederSystem;
 import org.redukti.importers.obench.OpticalBenchDataImporter;
 import org.redukti.optim.Analysis;
-import org.redukti.optim.ConstraintCurvature;
-import org.redukti.optim.ConstraintEdgeThickness;
-import org.redukti.optim.ConstraintThickness;
-import org.redukti.optim.GoalGeoMTF;
-import org.redukti.optim.GoalParax;
+import org.redukti.optim.FederOptimizationBackend;
 import org.redukti.optim.OptimizationBuilder;
 import org.redukti.optim.OptimizationTrial;
 import org.redukti.optim.ParaxHelper;
-import org.redukti.optim.Var;
-import org.redukti.optim.VarAsphCoeff;
-import org.redukti.optim.VarAsphK;
-import org.redukti.optim.VarRadius;
-import org.redukti.optim.VarThickness;
-import org.redukti.rayoptics.util.Orientation;
 import org.redukti.spec.Prescription;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -39,95 +26,26 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class FederNoctNikkorTrialTest {
     private static final Path LENS = Path.of("Examples/jfotoptix/nikkor-58mm-f1.2/version5/Noct-Nikkor-58mmf1.2.txt");
-    private static final double LAUNCH_DISTANCE = 10.0;
 
-    private static OptimizationBuilder.OptimizationSetup setup() throws Exception {
+    private static OptimizationBuilder builder() throws Exception {
         var path = Files.isRegularFile(LENS) ? LENS : Path.of("..").resolve(LENS);
-        return OptimizationTrial.read(Files.readString(path), 6, true).build();
+        return OptimizationTrial.read(Files.readString(path), 6, true);
     }
 
-    private record Trial(FederOptimizer optimizer, List<FederGoal> goals, SpotAnalysisResult spots,
-                         double[] baselineParaxial) {}
-
-    private static Trial capture(int rings) throws Exception {
-        var setup = setup();
-        var analysis = setup.analysis();
-        analysis.using_gauss_quadrature_pattern(rings, 2 * rings).compute();
-        var spots = spots(analysis, rings);
-        var model = analysis._opt_model;
-        var prescription = analysis._prescription;
-        var coefficients = new double[model.seq_model.get_num_surfaces()][];
-        for (int s = 0; s < prescription._surfaces.length; s++)
-            coefficients[s + 1] = prescription._surfaces[s].get_aspheric_coeffs();
-
-        var samples = new ArrayList<List<FederGoal.SpotSample>>();
-        for (int field = 0; field < analysis._fields.length; field++)
-            samples.add(new ArrayList<>());
-        var bands = new ArrayList<FederOptimizer.Wavelength>();
-        int ray = 0;
-        for (int w = 0; w < prescription._wvls.length; w++) {
-            var launches = new ArrayList<RayLaunch>();
-            for (int f = 0; f < samples.size(); f++) {
-                var grid = spots.spot_results.get(f).trace_results.get(w);
-                double total = grid.grid.stream().filter(item -> item.valid)
-                        .mapToDouble(item -> item.weight).sum();
-                assertTrue(total > 0.0, "empty field " + f + " at wavelength " + grid.wvl);
-                assertEquals(prescription._wvls[w], grid.wvl);
-                for (var item : grid.grid) {
-                    if (!item.valid) continue;
-                    samples.get(f).add(new FederGoal.SpotSample(ray++, item.weight / total));
-                    launches.add(RayLaunch.fromRayOptics(item.ray_pkg, LAUNCH_DISTANCE));
-                }
-            }
-            bands.add(new FederOptimizer.Wavelength(
-                    FederSystem.fromModel(model, prescription._wvls[w], LAUNCH_DISTANCE, coefficients), launches));
-        }
-
-        var variables = Arrays.stream(setup.variables()).map(FederNoctNikkorTrialTest::variable).toList();
-        var goals = new ArrayList<FederGoal>();
-        for (var goal : setup.goals()) {
-            double target = goal._target, weight = goal._weight;
-            if (goal instanceof GoalGeoMTF mtf) {
-                goals.add(new FederGoal.GeometricMtf(samples.get(mtf._field - 1),
-                        mtf._orientation == Orientation.SAGITTAL ? FederGoal.Axis.Z : FederGoal.Axis.Y,
-                        mtf._freq, target, weight));
-            } else if (goal instanceof ConstraintEdgeThickness edge) {
-                goals.add(new FederGoal.EdgeGap(edge._surface_id + 1, edge._height, target, weight));
-            } else if (goal instanceof ConstraintCurvature c) {
-                goals.add(new FederGoal.ParameterAnchor(new FederPerturbation.Curvature(c._surface_id + 1),
-                        target, weight));
-            } else if (goal instanceof ConstraintThickness t) {
-                goals.add(new FederGoal.ParameterAnchor(new FederPerturbation.Separation(t._surface_id + 1),
-                        target, weight));
-            } else if (goal instanceof GoalParax parax && parax._parax_id == ParaxHelper.Effective_focal_length) {
-                goals.add(new FederGoal.EffectiveFocalLength(target, weight));
-            } else if (goal instanceof GoalParax parax && parax._parax_id == ParaxHelper.Fno) {
-                int stop = model.seq_model.stop_surface;
-                double height = Math.abs(model.optical_spec.parax_data.ax_ray.get(stop).ht);
-                goals.add(new FederGoal.FNumber(stop, height, target, weight));
-            } else {
-                throw new IllegalArgumentException("unsupported Trial 6 goal " + goal);
-            }
-        }
-        return new Trial(new FederOptimizer(bands, variables, goals), goals, spots, analysis._pfo);
-    }
-
-    private static FederVariable variable(Var var) {
-        if (var instanceof VarRadius c)
-            return new FederVariable(new FederPerturbation.Curvature(c._surface_id + 1), 1e-3);
-        if (var instanceof VarThickness t)
-            return new FederVariable(new FederPerturbation.Separation(t._surface_id + 1), 1.0);
-        if (var instanceof VarAsphK k)
-            return new FederVariable(new FederPerturbation.Conic(k._surface_id + 1), 1.0);
-        if (var instanceof VarAsphCoeff a)
-            return new FederVariable(new FederPerturbation.Deformation(a._surface_id + 1, a._index + 1),
-                    1.0 / a.get_scaling_factor());
-        throw new IllegalArgumentException("unsupported Trial 6 variable " + var);
+    private static FederOptimizationBackend.Setup capture(int rings) throws Exception {
+        return builder().gaussianQuadratureSampling(rings, 2 * rings).buildFeder();
     }
 
     private static SpotAnalysisResult spots(Analysis analysis, int rings) {
         return SpotAnalysis.eval(analysis._opt_model, new SpotOptions().use_gaussian_quadrature()
                 .num_rings(rings).num_spokes(2 * rings).check_apertures(analysis._check_spot_apertures));
+    }
+
+    @Test
+    void rejectsUnsupportedOpticalGoals() throws Exception {
+        var builder = builder().rayAberrationGoals();
+        var error = assertThrows(IllegalArgumentException.class, builder::buildFeder);
+        assertTrue(error.getMessage().contains("geometric MTF"));
     }
 
     @Test
@@ -164,7 +82,7 @@ class FederNoctNikkorTrialTest {
     }
 
     /** Trial setup emits sagittal and tangential goals in field order for each frequency. */
-    private static int mtfField(Trial trial, int row) {
+    private static int mtfField(FederOptimizationBackend.Setup trial, int row) {
         int first = 0;
         while (!(trial.goals().get(first) instanceof FederGoal.GeometricMtf)) first++;
         return (row - first) / 2 % trial.spots().spot_results.size();
@@ -199,7 +117,7 @@ class FederNoctNikkorTrialTest {
         report("Frozen 20x40 solution", replay.goals(),
                 replay.optimizer().evaluate(result.coordinates()).residuals());
 
-        var setup = setup();
+        var setup = builder().build();
         var analysis = setup.analysis().freezing_vignetting(false);
         analysis.compute();
         reportFresh("Fresh start", analysis, trial);
@@ -239,7 +157,7 @@ class FederNoctNikkorTrialTest {
                 label, mtf, squaredNorm(residuals), minimumEdge);
     }
 
-    private static void reportFresh(String label, Analysis analysis, Trial trial) {
+    private static void reportFresh(String label, Analysis analysis, FederOptimizationBackend.Setup trial) {
         var spots = spots(analysis, 32);
         var goals = trial.goals();
         double sum = 0.0;

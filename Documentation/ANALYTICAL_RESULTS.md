@@ -1058,8 +1058,9 @@ Fresh RMS increased at all six fields relative to the combined solve.
 
 ## Noct Nikkor 58 mm f/1.2, version 5 Trial 6
 
-`FederNoctNikkorTrialTest` translates the parsed Trial 6 variables and
-goals into Feder. It uses all 66 geometric MTF targets at 10, 20 and
+`FederNoctNikkorTrialTest` calls `OptimizationBuilder.buildFeder()` on the
+parsed Trial 6 definition. The backend builds the analytic setup directly
+from the resolved trial. It uses all 66 geometric MTF targets at 10, 20 and
 40 cycles/mm, the fractional curvature, thickness and edge penalties,
 and the builder's EFL and f-number anchors. The MTF sum combines the
 five traced wavelengths equally, as the optimizer's geometric FFT goal

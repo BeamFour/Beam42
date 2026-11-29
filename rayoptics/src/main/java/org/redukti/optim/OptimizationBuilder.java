@@ -812,6 +812,11 @@ public final class OptimizationBuilder {
         return new RayOpticsOptimizationBackend(resolveProblem()).build();
     }
 
+    /** Builds a fixed-launch Feder setup for a supported geometric MTF trial. */
+    public FederOptimizationBackend.Setup buildFeder() {
+        return FederOptimizationBackend.build(resolveProblem());
+    }
+
     OptimizationProblem resolveProblem() {
         validate();
         return new OptimizationProblem(prescription, configuration, resolveVariables(), resolveMtfTargets(),

@@ -87,7 +87,7 @@ public sealed interface FederGoal permits FederGoal.SpotRms, FederGoal.RayAberra
             return new EdgeGap(surface, height, gap, weight / (gap * gap));
         }
 
-        static double gapAt(FederSystem system, int surface, double height) {
+        public static double gapAt(FederSystem system, int surface, double height) {
             double u = height * height;
             return system.surfaces[surface].t + system.surfaces[surface + 1].sag(u)
                     - system.surfaces[surface].sag(u);

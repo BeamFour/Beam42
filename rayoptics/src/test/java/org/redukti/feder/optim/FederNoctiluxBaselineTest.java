@@ -13,6 +13,8 @@ import org.redukti.feder.FederRays;
 import org.redukti.feder.FederSystem;
 import org.redukti.importers.obench.OpticalBenchDataImporter;
 import org.redukti.rayoptics.optical.OpticalModel;
+import org.redukti.rayoptics.raytr.TraceOptions;
+import org.redukti.rayoptics.raytr.TraceGridByWvl;
 import org.redukti.spec.Prescription;
 import org.redukti.spec.RayOpticsModelBuilder;
 import org.redukti.spec.VigType;
@@ -46,15 +48,8 @@ class FederNoctiluxBaselineTest {
     }
 
     private static Baseline baseline(int rings, int spokes) throws Exception {
-        var specs = new OpticalBenchDataImporter.LensSpecifications();
-        Path root = Path.of(System.getProperty("maven.multiModuleProjectDirectory",
-                System.getProperty("user.dir")));
-        if (!root.resolve(LENS).toFile().isFile())
-            root = root.resolve("..");
-        specs.parse_file(root.resolve(LENS).toString());
-        var prescription = Prescription.build_prescription(specs, true);
-        var model = new RayOpticsModelBuilder(prescription)
-                .build_optical_model(true, FIELDS, false, VigType.SetPupil, true, 0);
+        var prescription = prescription();
+        var model = model(prescription);
         assertEquals(0.0, model.optical_spec.defocus().get_focus());
         var analysis = SpotAnalysis.eval(model, new SpotOptions().use_gaussian_quadrature()
                 .num_rings(rings).num_spokes(spokes).append_failed_rays(true).check_apertures(true));
@@ -65,6 +60,55 @@ class FederNoctiluxBaselineTest {
                 coefficients[i + 1] = surface.get_aspheric_coeffs();
         }
         return new Baseline(model, prescription, analysis, coefficients);
+    }
+
+    private static Prescription prescription() throws Exception {
+        var specs = new OpticalBenchDataImporter.LensSpecifications();
+        Path root = Path.of(System.getProperty("maven.multiModuleProjectDirectory",
+                System.getProperty("user.dir")));
+        if (!root.resolve(LENS).toFile().isFile())
+            root = root.resolve("..");
+        specs.parse_file(root.resolve(LENS).toString());
+        return Prescription.build_prescription(specs, true);
+    }
+
+    private static OpticalModel model(Prescription prescription) {
+        return new RayOpticsModelBuilder(prescription)
+                .build_optical_model(true, FIELDS, false, VigType.SetPupil, true, 0);
+    }
+
+    /** Runs the dense sampling assessment outside the routine test suite. */
+    public static void main(String[] args) throws Exception {
+        var model = model(prescription());
+        var options = new TraceOptions();
+        options.check_apertures = true;
+        double[] previous = null;
+        for (int rings : new int[]{24, 36, 48, 64, 96, 128, 192, 256}) {
+            double[] values = new double[4 * FIELDS.length];
+            for (int field = 0; field < FIELDS.length; field++) {
+                var grid = SpotAnalysis.eval_gaussian_quadrature(
+                        model, field, model.optical_spec.wvls.reference_wvl,
+                        rings, 2 * rings, 0.0, false, options).get(0);
+                for (int i = 0; i < 4; i++)
+                    values[4 * field + i] = directMtf(grid, i < 2 ? 10 : 20, i % 2 == 0);
+            }
+            if (previous != null) {
+                int worst = 0;
+                double max = 0;
+                for (int i = 0; i < values.length; i++) {
+                    double difference = Math.abs(values[i] - previous[i]);
+                    if (difference > max) {
+                        max = difference;
+                        worst = i;
+                    }
+                }
+                System.out.printf(Locale.ROOT,
+                        "%dx%d max change %.8f at field %.1f, %d cycles/mm %s%n",
+                        rings, 2 * rings, max, FIELDS[worst / 4],
+                        worst % 4 < 2 ? 10 : 20, worst % 2 == 0 ? "sag" : "tan");
+            }
+            previous = values;
+        }
     }
 
     @Test
@@ -221,15 +265,7 @@ class FederNoctiluxBaselineTest {
             for (int index = 0; index < 4; index++) {
                 double frequency = index < 2 ? 10 : 20;
                 boolean sagittal = index % 2 == 0;
-                double cosine = 0, sine = 0, weight = 0;
-                for (var item : grid.grid) {
-                    if (!item.valid) continue;
-                    double phase = 2 * Math.PI * frequency * (sagittal ? item.pupil.x : item.pupil.y);
-                    cosine += item.weight * Math.cos(phase);
-                    sine += item.weight * Math.sin(phase);
-                    weight += item.weight;
-                }
-                directRayOptics[goals.size()] = Math.hypot(cosine, sine) / weight;
+                directRayOptics[goals.size()] = directMtf(grid, frequency, sagittal);
                 goals.add(new FederGoal.GeometricMtf(samples,
                         sagittal ? FederGoal.Axis.Z : FederGoal.Axis.Y,
                         frequency, MTF_TARGETS[index][field] / 100.0, 1.0));
@@ -259,6 +295,19 @@ class FederNoctiluxBaselineTest {
                     maxDifference, jacobianError);
         }
         return values;
+    }
+
+    private static double directMtf(TraceGridByWvl grid,
+                                    double frequency, boolean sagittal) {
+        double cosine = 0, sine = 0, weight = 0;
+        for (var item : grid.grid) {
+            if (!item.valid) continue;
+            double phase = 2 * Math.PI * frequency * (sagittal ? item.pupil.x : item.pupil.y);
+            cosine += item.weight * Math.cos(phase);
+            sine += item.weight * Math.sin(phase);
+            weight += item.weight;
+        }
+        return Math.hypot(cosine, sine) / weight;
     }
 
     private static double checkJacobian(FederOptimizer optimizer, double[] coordinates) {

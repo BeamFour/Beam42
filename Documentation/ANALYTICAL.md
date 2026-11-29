@@ -1382,6 +1382,36 @@ a solve. This commit-sized step covers the monochromatic MTF goal and its
 validation. The first-order anchors, edge-gap residuals and
 polychromatic goals remain separate work.
 
+### Step 3 follow-up: MTF pupil sampling convergence
+
+The dense sweep uses direct sums on RayOptics intercepts at 587.5618 nm.
+It keeps the trial's field setup, vignetting and physical aperture checks.
+The maximum change is taken over the six fields, two frequencies and two
+orientations.
+
+| Gaussian rings by spokes | Nominal rays per field | Max absolute MTF change from preceding pattern |
+| --- | ---: | ---: |
+| 24 by 48 | 1,152 | |
+| 36 by 72 | 2,592 | 0.06540708 |
+| 48 by 96 | 4,608 | 0.04681298 |
+| 64 by 128 | 8,192 | 0.01895016 |
+| 96 by 192 | 18,432 | 0.00147624 |
+| 128 by 256 | 32,768 | 0.00022176 |
+| 192 by 384 | 73,728 | 0.00018433 |
+| 256 by 512 | 131,072 | 0.00011834 |
+
+The 96-by-192 pattern is within 0.000525 MTF of the finest tested pattern
+across all 24 targets, using the sum of the three subsequent changes as
+an upper bound. This is 0.053 percentage points. It is a candidate for the
+starting design, with convergence still to be checked on the accepted
+design. The outer fields continue to show small changes on refinement.
+The spot goals can keep their own 6-by-12 sample set. The dense assessment
+does not establish the runtime or memory cost of an MTF solve.
+
+Reproduce the sweep by running the `main` method of
+`org.redukti.feder.optim.FederNoctiluxBaselineTest` after compiling the
+tests. The dense sweep runs separately from the routine test suite.
+
 ## Stages 1-4 review
 
 **Recorded** 2026-11-29 01:57 UTC (Europe/London)

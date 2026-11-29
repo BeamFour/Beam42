@@ -10,7 +10,7 @@ import org.redukti.feder.FederSystem;
 /** Optimization goals. Lengths use optical system units and MTF is a fraction. */
 public sealed interface FederGoal permits FederGoal.SpotRms, FederGoal.RayAberration,
         FederGoal.GeometricMtf, FederGoal.EdgeGap, FederGoal.EffectiveFocalLength,
-        FederGoal.FNumber, FederGoal.ParameterAnchor, FederGoal.ContrastPair {
+        FederGoal.FNumber, FederGoal.ParameterAnchor, FederGoal.ContrastPair, FederGoal.ContrastBalance {
     double target();
     double weight();
 
@@ -79,6 +79,19 @@ public sealed interface FederGoal permits FederGoal.SpotRms, FederGoal.RayAberra
                     || !(radius > 0.0) || !Double.isFinite(radius * radius)
                     || !(wavelength > 0.0) || !Double.isFinite(wavelength))
                 throw new IllegalArgumentException("invalid fixed-sphere contrast pair");
+            validateGoal(0.0, weight);
+        }
+
+        @Override
+        public double target() { return 0.0; }
+    }
+
+    /** Difference between the squared weighted contrast rows of two orientations. */
+    record ContrastBalance(List<Integer> sagittal, List<Integer> tangential,
+                           double weight) implements FederGoal {
+        public ContrastBalance {
+            sagittal = List.copyOf(sagittal);
+            tangential = List.copyOf(tangential);
             validateGoal(0.0, weight);
         }
 

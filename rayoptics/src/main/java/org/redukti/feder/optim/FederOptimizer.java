@@ -81,7 +81,8 @@ public final class FederOptimizer {
             if (!parameters.add(variable.parameter()))
                 throw new IllegalArgumentException("duplicate optimization parameter: " + variable.parameter());
         }
-        for (FederGoal goal : this.goals) {
+        for (int row = 0; row < this.goals.size(); row++) {
+            FederGoal goal = this.goals.get(row);
             if (goal instanceof FederGoal.SpotRms spot) {
                 for (var sample : spot.samples())
                     checkRay(sample.ray());
@@ -99,6 +100,9 @@ public final class FederOptimizer {
             } else if (goal instanceof FederGoal.ParameterAnchor anchor) {
                 if (anchor.parameter().surface() >= image)
                     throw new IllegalArgumentException("anchor must lie on an optical surface");
+            } else if (goal instanceof FederGoal.ContrastBalance balance) {
+                checkContrastRows(balance.sagittal(), row);
+                checkContrastRows(balance.tangential(), row);
             } else if (goal instanceof FederGoal.ContrastPair pair) {
                 if (pair.band() >= this.wavelengths.size()
                         || Math.max(pair.reference(), pair.partner()) >= this.wavelengths.get(pair.band()).launches().size())
@@ -108,6 +112,12 @@ public final class FederOptimizer {
                 checkRay(aberration.referenceRay());
             }
         }
+    }
+
+    private void checkContrastRows(List<Integer> rows, int balanceRow) {
+        for (int row : rows)
+            if (row < 0 || row >= balanceRow || !(goals.get(row) instanceof FederGoal.ContrastPair))
+                throw new IllegalArgumentException("balance requires preceding contrast pair rows");
     }
 
     private static void validateGeometry(FederSurface[] reference, FederSurface[] surfaces) {
@@ -311,6 +321,9 @@ public final class FederOptimizer {
                 var block = blocks.get(pair.band());
                 value = (contrastPath(block, pair, pair.partner())
                         - contrastPath(block, pair, pair.reference())) / pair.wavelength();
+            } else if (goal instanceof FederGoal.ContrastBalance balance) {
+                value = dotRows(balance.sagittal(), residuals, residuals, 0)
+                        - dotRows(balance.tangential(), residuals, residuals, 0);
             } else if (goal instanceof FederGoal.EdgeGap gap) {
                 value = FederGoal.EdgeGap.gapAt(system, gap.surface(), gap.height());
             } else if (goal instanceof FederGoal.ParameterAnchor anchor) {
@@ -375,6 +388,17 @@ public final class FederOptimizer {
                             derivatives[block.offset() + pair.partner()])
                             - contrastDerivative(block, pair, pair.reference(), variable.parameter(),
                             derivatives[block.offset() + pair.reference()])) / pair.wavelength();
+                } else if (goal instanceof FederGoal.ContrastBalance balance) {
+                    int column = j * stride;
+                    // The referenced rows already include their weights and the variable scale.
+                    double[] residuals = trial.residuals();
+                    double difference = dotRows(balance.sagittal(), residuals, jacobian, column)
+                            - dotRows(balance.tangential(), residuals, jacobian, column);
+                    double scaled = 2.0 * Math.sqrt(balance.weight()) * difference;
+                    if (!Double.isFinite(scaled))
+                        throw new IllegalStateException("non-finite Feder balance Jacobian entry");
+                    jacobian[i + column] = scaled;
+                    continue;
                 } else if (goal instanceof FederGoal.EdgeGap gap) {
                     derivative = edgeDerivative(trial.system(), gap, variable.parameter());
                 } else if (goal instanceof FederGoal.ParameterAnchor anchor) {
@@ -397,6 +421,13 @@ public final class FederOptimizer {
                 jacobian[i + j * stride] = scaled;
             }
         }
+    }
+
+    private static double dotRows(List<Integer> rows, double[] left, double[] right, int offset) {
+        double sum = 0.0;
+        for (int row : rows)
+            sum += left[row] * right[offset + row];
+        return sum;
     }
 
     private static double contrastPath(TraceBlock block, FederGoal.ContrastPair pair, int ray) {

@@ -1156,3 +1156,29 @@ and paraxial penalties were active in the solve.
 
 Pass `solve` to the probe for this comparison. LensTool2 can run the
 trial with `--optimize 1 --optimize-backend feder`.
+
+## Leica 75 mm f/2 Mandler, Trial 1 contrast balance
+
+LensTool2 ran both backends on Trial 1 of the committed starting
+prescription. Two further runs used Feder with all orientation and
+field weights set to 1, or with the tuned weights and balance removed.
+The uniform run retained the configured balance weight of 4. All four
+runs returned status 1.
+
+| Solve settings | 40 cycles/mm at field 0.7 (sag/tan) | 40 cycles/mm at field 0.8 (sag/tan) | Retraced Trial 1 total SSE | End-to-end time, s |
+| --- | --- | --- | ---: | ---: |
+| RayOptics, tuned | 0.530 / 0.389 | 0.538 / 0.370 | 8.64747 | 128 |
+| Feder, tuned | 0.609 / 0.608 | 0.623 / 0.524 | 8.28975 | 17 |
+| Feder, uniform | 0.378 / 0.773 | 0.406 / 0.795 | 12.70741 | 13 |
+| Feder, tuned without balance | 0.459 / 0.675 | 0.456 / 0.556 | 8.70367 | 16 |
+
+MTF is from the ordinary LensTool2 geometric report (equal-weight d/F/C).
+The retraced SSE uses the original tuned Trial 1 merit, including its
+balance and geometry anchors, for every design. The starting SSE was
+804.16334. Timings include reporting and come from one run of each setup.
+
+The broad 0.7–0.8 sagittal dip persists with uniform weights and balance.
+On this lens the tuned weights and balance together raise sagittal MTF
+in that region. At field 1.0, excluded from the balance goal, the tuned
+Feder solution still gives 0.605 sagittal and 0.257 tangential at
+40 cycles/mm.

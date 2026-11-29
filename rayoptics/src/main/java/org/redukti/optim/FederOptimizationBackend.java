@@ -90,12 +90,12 @@ public final class FederOptimizationBackend {
         boolean contrast = !config.contrastGoals.isEmpty();
         if ((contrast ? !problem.mtfTargets().isEmpty() : problem.mtfTargets().isEmpty()) || config.spotRmsGoals != null
                 || config.spotMaxRadiusGoals != null || config.addSpotDeviationGoals
-                || config.addRayAberrationGoals || config.contrastBalanceFields != null
+                || config.addRayAberrationGoals
                 || (contrast && config.centerContrastResiduals)
                 || config.paraxialGoals.stream().anyMatch(goal ->
                         goal.paraxId() != ParaxHelper.Effective_focal_length && goal.paraxId() != ParaxHelper.Fno)
                 || !problem.additionalVariables().isEmpty() || !problem.additionalGoalFactories().isEmpty())
-            throw new IllegalArgumentException("Feder requires geometric MTF or uncentred, unbalanced contrast goals, with optional EFL, f-number and geometry penalties");
+            throw new IllegalArgumentException("Feder requires geometric MTF or uncentred contrast goals, with optional EFL, f-number and geometry penalties");
         if (config.scenario != 0 || (!contrast && prescription._configurations != null))
             throw new IllegalArgumentException("Feder requires configuration 0 and a single-configuration prescription for MTF");
         if (!config.solverTolerances.equals(SolverTolerances.DEFAULTS))
@@ -160,6 +160,10 @@ public final class FederOptimizationBackend {
         return finish(problem, variables, model, bands, goals, spots);
     }
 
+    private record BalanceRows(List<Integer> sagittal, List<Integer> tangential) {
+        BalanceRows() { this(new ArrayList<>(), new ArrayList<>()); }
+    }
+
     private static Setup buildContrast(OptimizationProblem problem, List<FederVariable> variables,
                                        OpticalModel model, double[][] coefficients) {
         var config = problem.configuration();
@@ -172,6 +176,11 @@ public final class FederOptimizationBackend {
         var goals = new ArrayList<FederGoal>();
         var fields = Arrays.asList(model.optical_spec.fov.fields);
         for (var curve : config.contrastGoals) {
+            var balance = new BalanceRows[fields.size()];
+            if (config.contrastBalanceFields != null && config.contrastBalanceWeight > 0.0)
+                for (int field = 0; field < balance.length; field++)
+                    if (config.contrastBalanceFields[field])
+                        balance[field] = new BalanceRows();
             var options = new ContrastOptions(curve.frequency).num_rings(config.contrastRings)
                     .num_spokes(config.contrastSpokes).calibrate_frequency(config.calibrateContrastFrequency)
                     .aim_exit_pupil(config.aimContrastAtExitPupil);
@@ -199,12 +208,19 @@ public final class FederOptimizationBackend {
                     int partner = raysInBand.size();
                     raysInBand.add(RayLaunch.fromRayOptics(
                             axis == 0 ? rays.sagittal() : rays.tangential(), LAUNCH_DISTANCE));
+                    var rows = balance[fieldIndex];
+                    if (rows != null)
+                        (axis == 0 ? rows.sagittal() : rows.tangential()).add(goals.size());
                     goals.add(new FederGoal.ContrastPair(band, reference, partner,
                             sphere.image_pt.y, sphere.image_pt.x, sphere.ref_sphere_radius,
                             model.nm_to_sys_units(wavelength), goalWeight));
                 }
                 return null;
             });
+            for (var rows : balance)
+                if (rows != null && (!rows.sagittal().isEmpty() || !rows.tangential().isEmpty()))
+                    goals.add(new FederGoal.ContrastBalance(
+                            rows.sagittal(), rows.tangential(), config.contrastBalanceWeight));
             for (var field : result.fields)
                 for (var band : field.wavelengths())
                     if (band.samples().stream().anyMatch(sample -> !sample.valid()))

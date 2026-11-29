@@ -51,6 +51,34 @@ class OptimizationTrialTest {
             goal mtf      20 tan   50 50 50 50 50
             """;
 
+    @Test
+    void resolvesTrialInputsBeforeBuildingBackendObjects() throws Exception {
+        var builder = read(withTrials(SUMMICRON, """
+                [trial 1]
+                fields 0 1
+                vary curvatures 0
+                vary thicknesses 1
+                vary aspherics 0 K 1:1e6
+                goal mtf 20 sag 80 60
+                goal mtf 20 tan 70 50
+                goal paraxial efl 48 weight 2
+                """));
+        var problem = builder.resolveProblem();
+        assertEquals(List.of(OptimizationProblem.VariableKind.RADIUS,
+                        OptimizationProblem.VariableKind.THICKNESS,
+                        OptimizationProblem.VariableKind.CONIC,
+                        OptimizationProblem.VariableKind.ASPHERIC_COEFFICIENT),
+                problem.variables().stream().map(OptimizationProblem.Variable::kind).toList());
+        assertEquals(1e6, problem.variables().get(3).scale());
+        assertEquals(new OptimizationProblem.MtfTarget(1, 20, false, 0.5, 1),
+                problem.mtfTargets().get(3));
+        assertEquals(48, problem.effectiveFocalLength().target());
+        assertEquals(2, problem.effectiveFocalLength().weight());
+
+        var setup = new RayOpticsOptimizationBackend(problem).build();
+        assertSameSetup(builder.build(), setup);
+    }
+
     /**
      * A named weighting saves retyping its numbers, and is written back by name. Giving
      * the same numbers by hand is the same set, so it canonicalizes to the name too.

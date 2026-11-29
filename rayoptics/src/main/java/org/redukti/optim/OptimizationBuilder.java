@@ -3,13 +3,16 @@
 // License GPL v3
 package org.redukti.optim;
 
-import org.redukti.rayoptics.util.Orientation;
+import org.redukti.optim.OptimizationProblem.MtfTarget;
+import org.redukti.optim.OptimizationProblem.Variable;
 import org.redukti.spec.Prescription;
 import org.redukti.spec.SurfaceType;
 import org.redukti.spec.VigType;
 import org.redukti.spec.WavelengthSet;
 
 import java.util.*;
+
+import static org.redukti.optim.OptimizationProblem.VariableKind.*;
 
 /**
  * Builds the repetitive variables and goals used by an optical optimization.
@@ -54,8 +57,6 @@ public final class OptimizationBuilder {
      * design. Check the actual share on your own case before trusting it.
      */
     public static final double NOMINAL_BALANCE_WEIGHT = 0.1;
-
-    private static final int RAY_FAN_SAMPLES = 10;
 
     private final Prescription prescription;
     private final OptimizationConfiguration configuration;
@@ -755,7 +756,7 @@ public final class OptimizationBuilder {
      *
      * <p>Applies to the gap after a varied thickness <em>and</em> to both gaps beside a
      * surface with a varied radius, conic constant or aspheric coefficient; see
-     * {@link #edgeAffectedGaps}. A setup that varies no thickness at all is still covered.
+     * {@link RayOpticsOptimizationBackend}. A setup that varies no thickness at all is still covered.
      */
     public OptimizationBuilder applyEdgeThicknessConstraints() {
         return applyEdgeThicknessConstraints(NOMINAL_CONSTRAINT_WEIGHT);
@@ -808,85 +809,53 @@ public final class OptimizationBuilder {
     // ------------------------------------------------------------------
 
     public OptimizationSetup build() {
+        return new RayOpticsOptimizationBackend(resolveProblem()).build();
+    }
+
+    OptimizationProblem resolveProblem() {
         validate();
-        Analysis analysis = new Analysis(prescription, copy(configuration.fields), copy(configuration.mtfFrequencies), configuration.scenario);
-        // GoalContrast captures node identities before the remaining analysis is configured.
-        analysis._contrast_num_rings = configuration.contrastRings;
-        analysis._contrast_num_spokes = configuration.contrastSpokes;
-        List<Var> variables = buildVariables();
-        List<Goal> goals = buildGoals(analysis, variables);
-        if (goals.size() < variables.size())
-            throw new IllegalArgumentException(
-                    "optimization requires at least as many goals as variables: "
-                            + goals.size() + " goals for " + variables.size() + " variables"
-                            + "; add optical goals or enable rayAberrationGoals()");
-        boolean customMaximumRadius = !additionalGoalFactories.isEmpty()
-                && goals.stream().anyMatch(GoalSpotMaxRadius.class::isInstance);
-        var effective = configuration.effectiveAnalysis(customMaximumRadius);
-        configuration.configureAnalysis(analysis, effective, !additionalGoalFactories.isEmpty());
-        return new OptimizationSetup(analysis, variables.toArray(new Var[0]), goals.toArray(new Goal[0]),
-                configuration.solverTolerances);
+        return new OptimizationProblem(prescription, configuration, resolveVariables(), resolveMtfTargets(),
+                anchor(ParaxHelper.Effective_focal_length, focalLengthOf()),
+                anchor(ParaxHelper.Fno, fNumberOf()), additionalVariables, additionalGoalFactories);
     }
 
-    /**
-     * The gaps whose edge separation some varied parameter can move, sorted and
-     * deduplicated: the gap a varied thickness <em>is</em>, and <em>both</em> gaps beside
-     * a surface whose shape is varied.
-     *
-     * <p>The second half is easy to miss and was missed here originally, in both the
-     * penalty and the bound form. The separation is
-     * {@code gap(h) = t + sag_next(h) - sag_this(h)}, so moving a radius, conic constant
-     * or aspheric coefficient closes the gap on either side of that surface with no
-     * thickness variable involved anywhere. A setup that varies curvatures and aspherics
-     * but no thicknesses therefore got <em>no</em> edge protection at all, silently -
-     * which is precisely the configuration in which curvature is the only freedom, and
-     * curvature-driven crossing is the failure the edge constraint exists to catch.
-     *
-     * <p>Out-of-range gap indices produced at either end of the surface list are left in
-     * and rejected by the caller's {@code is_constrainable} / {@code is_boundable} check.
-     */
-    private static Set<Integer> edgeAffectedGaps(List<Var> variables) {
-        Set<Integer> gaps = new TreeSet<>();
-        for (Var variable : variables) {
-            if (variable instanceof VarThickness thickness) {
-                gaps.add(thickness._surface_id);
-                continue;
+    private List<MtfTarget> resolveMtfTargets() {
+        List<MtfTarget> result = new ArrayList<>();
+        for (MtfGoals curve : configuration.mtfGoals) {
+            for (int field = 0; field < configuration.fields.length; field++) {
+                result.add(new MtfTarget(field, curve.frequency, true,
+                        curve.sagittal[field] / 100.0, curve.sagittalWeights[field]));
+                result.add(new MtfTarget(field, curve.frequency, false,
+                        curve.tangential[field] / 100.0, curve.tangentialWeights[field]));
             }
-            int surface;
-            if (variable instanceof VarRadius radius) surface = radius._surface_id;
-            else if (variable instanceof VarAsphK conic) surface = conic._surface_id;
-            else if (variable instanceof VarAsphCoeff coefficient) surface = coefficient._surface_id;
-            else continue;
-            gaps.add(surface - 1);
-            gaps.add(surface);
         }
-        return gaps;
+        return result;
     }
 
-    private List<Var> buildVariables() {
-        List<Var> result = new ArrayList<>();
+    private List<Variable> resolveVariables() {
+        List<Variable> result = new ArrayList<>();
         if (configuration.allCurvatureSurfaces) {
             for (int surface = 0; surface < prescription._surfaces.length; surface++) {
                 var definition = prescription._surfaces[surface];
                 if (!definition.is_aperture_stop() && !definition.is_field_stop()
                         && definition._radius != 0.0
                         && !contains(configuration.curvatureExclusions, surface))
-                    result.add(new VarRadius(prescription, surface));
+                    result.add(new Variable(RADIUS, surface));
             }
         } else {
             for (int surface : configuration.curvatureSurfaces)
-                result.add(new VarRadius(prescription, surface));
+                result.add(new Variable(RADIUS, surface));
         }
         if (configuration.allThicknessSurfaces) {
             for (int surface = 0; surface < prescription._surfaces.length; surface++) {
                 // A zero thickness is a coincident surface, not a space to open up, and
                 // it gives the fractional ConstraintThickness no base to work from.
                 if (thicknessOf(surface) != 0.0 && !contains(configuration.thicknessExclusions, surface))
-                    result.add(new VarThickness(prescription, surface, configuration.scenario));
+                    result.add(new Variable(THICKNESS, surface));
             }
         } else {
             for (int surface : configuration.thicknessSurfaces)
-                result.add(new VarThickness(prescription, surface, configuration.scenario));
+                result.add(new Variable(THICKNESS, surface));
         }
         if (configuration.includeExistingAspherics) {
             for (int surfaceId = 0; surfaceId < prescription._surfaces.length; surfaceId++) {
@@ -894,19 +863,18 @@ public final class OptimizationBuilder {
                     continue;
                 var surface = prescription._surfaces[surfaceId];
                 if (surface._k != 0.0)
-                    result.add(new VarAsphK(prescription, surfaceId));
+                    result.add(new Variable(CONIC, surfaceId));
                 if (surface._coeffs == null)
                     continue;
                 for (int coefficient = 0; coefficient < surface._coeffs.length; coefficient++) {
                     double value = surface._coeffs[coefficient];
                     if (value != 0.0)
-                        result.add(new VarAsphCoeff(prescription, surfaceId, coefficient,
+                        result.add(new Variable(ASPHERIC_COEFFICIENT, surfaceId, coefficient,
                                 scalingFor(value)));
                 }
             }
         }
-        result.addAll(explicitAsphericVariables());
-        result.addAll(additionalVariables);
+        result.addAll(resolveExplicitAsphericVariables());
         return result;
     }
 
@@ -915,8 +883,8 @@ public final class OptimizationBuilder {
      * asphere, and a coefficient array too short for a term is extended with zeros, so the
      * variables have somewhere to read from and write to.
      */
-    private List<Var> explicitAsphericVariables() {
-        List<Var> result = new ArrayList<>();
+    private List<Variable> resolveExplicitAsphericVariables() {
+        List<Variable> result = new ArrayList<>();
         for (AsphericTerm term : configuration.asphericTerms) {
             var surface = prescription._surfaces[term.surface()];
             if (!surface.is_aspheric())
@@ -924,7 +892,7 @@ public final class OptimizationBuilder {
             if (surface._coeffs == null)
                 surface._coeffs = new double[0];
             if (term.index() < 0) {
-                result.add(new VarAsphK(prescription, term.surface()));
+                result.add(new Variable(CONIC, term.surface()));
                 continue;
             }
             if (surface._coeffs.length <= term.index())
@@ -938,132 +906,7 @@ public final class OptimizationBuilder {
             else
                 scale = Math.pow(10.0, Math.round(powerOf(surface._asph_type, term.index())
                         * Math.log10(surface._diameter / 2.0)));
-            result.add(new VarAsphCoeff(prescription, term.surface(), term.index(), scale));
-        }
-        return result;
-    }
-
-    private List<Goal> buildGoals(Analysis analysis, List<Var> variables) {
-        List<Goal> result = new ArrayList<>();
-        // Anchor the varied parameters to where they started. Built from the variable
-        // list so the goals attach to exactly what is free to move, and built here while
-        // the prescription still holds its original values.
-        if (configuration.thicknessConstraintWeight != null) {
-            for (Var variable : variables)
-                if (variable instanceof VarThickness thickness)
-                    result.add(new ConstraintThickness(analysis, thickness._surface_id,
-                            configuration.thicknessConstraintWeight));
-        }
-        if (configuration.edgeThicknessConstraintWeight != null) {
-            for (int gap : edgeAffectedGaps(variables))
-                if (ConstraintEdgeThickness.is_constrainable(analysis, gap))
-                    result.add(new ConstraintEdgeThickness(analysis, gap,
-                            configuration.edgeThicknessConstraintWeight));
-        }
-        if (configuration.curvatureConstraintWeight != null) {
-            for (Var variable : variables)
-                if (variable instanceof VarRadius radius)
-                    result.add(new ConstraintCurvature(analysis, radius._surface_id,
-                            configuration.curvatureConstraintWeight));
-        }
-        for (MtfGoals curve : configuration.mtfGoals) {
-            for (int field = 0; field < configuration.fields.length; field++) {
-                result.add(new GoalGeoMTF(analysis, field + 1, Orientation.SAGITTAL, curve.frequency,
-                        curve.sagittal[field] / 100.0, curve.sagittalWeights[field]));
-                result.add(new GoalGeoMTF(analysis, field + 1, Orientation.TANGENTIAL, curve.frequency,
-                        curve.tangential[field] / 100.0, curve.tangentialWeights[field]));
-            }
-        }
-
-        for (int contrast_index = 0; contrast_index < configuration.contrastGoals.size(); contrast_index++) {
-            ContrastGoals curve = configuration.contrastGoals.get(contrast_index);
-            for (int field = 0; field < configuration.fields.length; field++) {
-                for (int wavelength = 0; wavelength < prescription._wvls.length; wavelength++) {
-                    double wavelengthWeight = prescription._wts[wavelength];
-                    for (int spoke = 0; spoke < configuration.contrastSpokes; spoke++) {
-                        for (int ring = 0; ring < configuration.contrastRings; ring++) {
-                            result.add(new GoalContrast(analysis, contrast_index, curve.frequency, field + 1,
-                                    wavelength, ring, spoke, Orientation.SAGITTAL,
-                                    wavelengthWeight * curve.sagittalWeights[field]));
-                            result.add(new GoalContrast(analysis, contrast_index, curve.frequency, field + 1,
-                                    wavelength, ring, spoke, Orientation.TANGENTIAL,
-                                    wavelengthWeight * curve.tangentialWeights[field]));
-                        }
-                    }
-                }
-            }
-        }
-
-        if (configuration.contrastBalanceFields != null) {
-            double[] wavelengthWeights = new double[prescription._wvls.length];
-            for (int w = 0; w < wavelengthWeights.length; w++)
-                wavelengthWeights[w] = prescription._wts[w];
-            for (int contrast_index = 0; contrast_index < configuration.contrastGoals.size(); contrast_index++) {
-                ContrastGoals curve = configuration.contrastGoals.get(contrast_index);
-                for (int field = 0; field < configuration.fields.length; field++) {
-                    if (!configuration.contrastBalanceFields[field]) continue;
-                    result.add(new GoalContrastBalance(analysis, contrast_index, curve.frequency,
-                            field + 1, wavelengthWeights,
-                            curve.sagittalWeights[field], curve.tangentialWeights[field],
-                            configuration.contrastBalanceWeight));
-                }
-            }
-        }
-
-        if (configuration.spotRmsGoals != null) {
-            for (int field = 0; field < configuration.fields.length; field++)
-                result.add(new GoalSpotRMS(analysis, field + 1,
-                        configuration.spotRmsGoals.targets[field], configuration.spotRmsGoals.weights[field]));
-        }
-        if (configuration.addSpotDeviationGoals) {
-            int samples = configuration.gaussianQuadratureRings * configuration.gaussianQuadratureSpokes;
-            for (int field = 0; field < configuration.fields.length; field++) {
-                for (int wavelength = 0; wavelength < prescription._wvls.length; wavelength++) {
-                    double wavelengthWeight = prescription._wts[wavelength];
-                    for (int sample = 0; sample < samples; sample++) {
-                        result.add(new GoalSpotDeviation(analysis, field + 1, wavelength,
-                                sample, Orientation.X,
-                                wavelengthWeight * configuration.spotDeviationXWeights[field]));
-                        result.add(new GoalSpotDeviation(analysis, field + 1, wavelength,
-                                sample, Orientation.Y,
-                                wavelengthWeight * configuration.spotDeviationYWeights[field]));
-                    }
-                }
-            }
-        }
-        if (configuration.spotMaxRadiusGoals != null) {
-            for (int field = 0; field < configuration.fields.length; field++)
-                result.add(new GoalSpotMaxRadius(analysis, field + 1,
-                        configuration.spotMaxRadiusGoals.targets[field], configuration.spotMaxRadiusGoals.weights[field]));
-        }
-
-        // Anchor first-order properties to the requested prescription values, unless the
-        // caller has set targets of its own.
-        result.add(anchor(analysis, ParaxHelper.Effective_focal_length, focalLengthOf()));
-        result.add(anchor(analysis, ParaxHelper.Fno, fNumberOf()));
-
-        if (configuration.addRayAberrationGoals) {
-            for (int field = 1; field <= configuration.fields.length; field++) {
-                for (int orientation = Orientation.SAGITTAL; orientation <= Orientation.TANGENTIAL; orientation++) {
-                    for (int wavelength = 0; wavelength < prescription._wvls.length; wavelength++) {
-                        double weight = prescription._wts[wavelength];
-                        for (int sample = 0; sample < RAY_FAN_SAMPLES; sample++)
-                            result.add(new GoalRayAberration(analysis, field, orientation, sample,
-                                    prescription._wvls[wavelength], 0.0, weight));
-                    }
-                }
-            }
-        }
-        for (ParaxialGoal goal : configuration.paraxialGoals)
-            if (goal.paraxId() != ParaxHelper.Effective_focal_length && goal.paraxId() != ParaxHelper.Fno)
-                result.add(new GoalParax(analysis, goal.paraxId(), goal.target(), goal.weight()));
-        for (GoalFactory factory : additionalGoalFactories) {
-            Goal goal = factory.create(analysis);
-            if (goal == null)
-                throw new IllegalArgumentException("an additional goal factory returned null");
-            if (goal._analysis != analysis)
-                throw new IllegalArgumentException("additional goals must use the Analysis supplied to their factory");
-            result.add(goal);
+            result.add(new Variable(ASPHERIC_COEFFICIENT, term.surface(), term.index(), scale));
         }
         return result;
     }
@@ -1175,11 +1018,11 @@ public final class OptimizationBuilder {
     }
 
     /** A first-order goal: the given target and weight, or the prescription's value at weight 1. */
-    private GoalParax anchor(Analysis analysis, int paraxId, double prescribed) {
+    private ParaxialGoal anchor(int paraxId, double prescribed) {
         for (ParaxialGoal goal : configuration.paraxialGoals)
             if (goal.paraxId() == paraxId)
-                return new GoalParax(analysis, paraxId, goal.target(), goal.weight());
-        return new GoalParax(analysis, paraxId, prescribed, 1.0);
+                return goal;
+        return new ParaxialGoal(paraxId, prescribed, 1.0);
     }
 
     private static boolean contains(int[] values, int value) {
@@ -1326,7 +1169,7 @@ public final class OptimizationBuilder {
         private final Goal[] goals;
         private final SolverTolerances tolerances;
 
-        private OptimizationSetup(Analysis analysis, Var[] variables, Goal[] goals,
+        OptimizationSetup(Analysis analysis, Var[] variables, Goal[] goals,
                                   SolverTolerances tolerances) {
             this.analysis = analysis;
             this.variables = variables;

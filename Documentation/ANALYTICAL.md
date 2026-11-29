@@ -766,6 +766,48 @@ confirms the general path as well as the fast one.
 The upstream test's model carries the same three aspheres as the prescription, so agreement
 here plus that test's nine traces gives agreement with upstream ray-optics by transitivity.
 
+### Stage 2: H
+
+[FederWaveAberration](../rayoptics/src/main/java/org/redukti/feder/FederWaveAberration.java)
+implements the optical path and `H`: the start term `p0'` of 1957 Eq. (19), the path
+accumulation of 1957 Eq. (47) and 1968 Eq. (5.1), `H` itself from 1968 Eq. (6.10), and the
+Par focal plane of 1957 §A.
+
+There is no reference implementation to compare against, since `H` is an infinite-sphere
+measure and our OPD is not. What constrains it is a set of invariants, asserted in
+`FederWaveAberrationTest` ([rayoptics/src/test/java/org/redukti/feder/FederWaveAberrationTest.java](../rayoptics/src/test/java/org/redukti/feder/FederWaveAberrationTest.java)),
+six tests, all passing:
+
+| Invariant | Why it bites |
+| --- | --- |
+| Plane surfaces in one medium give `H = 0`, at every field | A plane wavefront stays plane and the infinite-radius reference sphere *is* that plane. Not trivially zero in the arithmetic: the paths to a flat focal plane differ between rays by exactly what the image-plane term of Eq. (6.10) removes. |
+| A plane-parallel plate in collimated light gives `H = 0` | The same, with an index change, so the path sum is exercised. |
+| `H` is unchanged when the launch plane moves | Moving it back by `s` changes every path by `s*X0`, common to a field, so `H` must not notice. This is the test of the `p0'` term; without it the path is measured from a plane rather than a wavefront and the invariance fails. |
+| On axis, `H` is even in the pupil height | Nothing enforces it: paths, intercepts and the image-plane term are all signed and per ray. |
+| `H = 0` for the principal ray against itself | By construction. |
+| The Par ray reaches the axis near the focal plane | Sanity on the focus rule. |
+
+On the primary test case, `H` in waves at 587.6 nm, vignetting off so the corner rays are
+ones a real aperture would remove:
+
+```
+                 pupil 0.0    0.3     0.5    0.707    0.85     1.0
+  field 0.000          0   -0.057  -0.108  -0.307  -0.569  -0.551
+  field 0.707          0    0.475   0.667   0.534   1.819   7.326
+  field 1.000          0   -0.088  -0.629  -0.717   6.465  49.291
+```
+
+The Par focal plane comes out at +1.7 µm from the model image plane, and moving there
+flattens the axial wavefront, from 0.57 waves peak to 0.28. That is a useful check on the
+rule's interpretation: "one-half the full aperture" means half the largest ray height, and
+taking it to mean the full height instead puts the Par plane at -2.3 µm and makes the axial
+wavefront worse. The sign of the improvement is what tells the two readings apart.
+
+Feder calls the Par plane "a good choice" for a lens whose spherical aberration is primary
+plus secondary. This one has three aspheres, and the rule still improves the axial focus,
+but it is a rule and not a minimisation; Eq. (53) allows `dl'` to be treated as a variable
+instead, which is the option to reach for if focus ever needs to be solved rather than set.
+
 
 `FederProbe` ([rayoptics/src/test/java/org/redukti/examples/FederProbe.java](../rayoptics/src/test/java/org/redukti/examples/FederProbe.java))
 checks the local path derivative against a finite difference of the *existing* trace on the
@@ -876,7 +918,7 @@ Each stage is independently useful and independently verifiable.
    (1.12)–(1.21) — the Nikkor exercises all three, with one asphere on surface 1 and 29
    spherical surfaces, and a sphere traced through the general path must agree with the
    specialisation exactly.
-2. **`H`** (1957 Eq. 8 / 1968 Eq. 6.10) on the infinite sphere with the Par focal plane, as
+2. **`H`** — **done**, see *Stage 2: H*. On the infinite sphere with the Par focal plane, as
    published, with `Sigma` accumulated by Eq. (5.1) and the `p0'` term of 1957 Eq. (47) for
    the infinite object.
 3. **The local path derivative**, Eq. (6.13), for profile parameters. Already verified

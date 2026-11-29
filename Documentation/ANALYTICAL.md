@@ -2034,11 +2034,54 @@ Nikkor test case. The residual is measured `H - OPD_RayOptics` minus `N'*C`.
 | 1.000 | -0.850 | 70.51400 | 70.51418 | -1.74e-4 |
 | 1.000 | -0.250 | 0.00136 | 0.00140 | -3.94e-5 |
 
-The residual remains after including the higher-order terms in `C`. The full-field
-`-0.250` sample also shows why a fixed miss-distance threshold does not establish
-agreement to `1e-4` waves. Its miss distance is `0.0090 mm`, and its measured
-difference is `0.00136` waves. The correction depends on `q`, `R`, and the
+The full-field `-0.250` sample also shows why a fixed miss-distance threshold does
+not establish agreement to `1e-4` waves. Its miss distance is `0.0090 mm`, and its
+measured difference is `0.00136` waves. The correction depends on `q`, `R`, and the
 conversion to waves.
+
+#### What the residual is
+
+The form of `C` above is exact, so there are no higher-order terms left to include:
+`q/(R + S)` is identically `R - sqrt(R^2 - q)`. The residual is therefore not a
+truncation, and it is not an error in the correction either. Fitting it against the
+normalized pupil radius over the meridional cut gives
+
+```
+residual(waves) = A*rho^2 + B(field)*rho
+```
+
+| Field | `A`, waves | `B`, waves | Max fit error, waves |
+| --- | ---: | ---: | ---: |
+| 0.000 | -7.8148e-5 | 0 | 3.0e-9 |
+| 0.500 | -7.8139e-5 | 7.0763e-5 | 5.7e-9 |
+| 0.707 | -7.8144e-5 | 9.9303e-5 | 4.7e-8 |
+
+`A` is the same at every field to five figures, `B` is zero on axis and grows with
+field, and the two terms together account for the residual to `5e-8` waves across
+measured differences spanning 0 to 31 waves. **The residual is a pure defocus plus a
+pure tilt, both independent of the aberration**, which is what confirms the
+correction: a defect in it would scale with `q`, and this does not.
+
+A defocus and a tilt are what a displaced reference point produces. At `f/0.98` the
+image-space numerical aperture is 0.5102, so a wave of defocus is about 4.5 um and
+the measured `A` corresponds to an axial offset of
+
+```
+dz = 2*lambda*A/NA^2 = 3.5e-7 mm
+```
+
+about a third of a nanometre. The tilt at field 0.707 corresponds to a transverse
+offset of `lambda*B/NA`, about 0.11 nm. Neither is physical; they are the accumulated
+difference between locating the image point as `image_pt` in the final surface's frame
+plus the image thickness, and propagating to the focal plane through the Feder trace.
+The sensitivity is what makes sub-nanometre bookkeeping visible: at this aperture a
+nanometre is 2e-4 waves.
+
+For the contrast goals this is harmless. They use OPD differences between sheared
+pupil points, where a residual of this size contributes about `1e-4` waves times the
+shear as a fraction of the pupil, so of order `1e-6` waves. It would matter only to an
+absolute wavefront comparison at the `1e-5` level, which is not what either quantity
+is used for.
 
 ### Wide-angle check (14 mm example)
 

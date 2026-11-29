@@ -678,6 +678,16 @@ order data we already have; the reason to do it would be Feder's own image error
 coefficients, which the primary test case could cross-check through `seidel_coefficients`.
 Not needed for `H`, and not planned.
 
+A third option exists if an independent paraxial check is ever wanted: the archived
+`jfotoptix` branch has a `parax` package whose `YNUTrace` implements the y-n-u trace from
+Smith's *Modern Optical Engineering* §2.6 and MIL-HDBK-141 §5.9, with the equations cited
+per line, alongside `ParaxialFirstOrderInfo` and a `fastparax` variant. It is the same
+recurrence as Feder's in different notation — Smith's `n'u' = -y*C*(n' - n) + n*u` against
+Feder's `N*u = c*(N - N_-1)*y + N_-1*u_-1` — and the apparent sign disagreement on the
+curvature term is a convention difference, not an error: the 1951 paper defines `u` positive
+when the ray slopes *downward* left to right, the opposite of the usual choice. Worth
+knowing before comparing any paraxial numbers across the two.
+
 ## Primary test case
 
 `Examples/jfotoptix/nikkor-58mm-z-f0.95/nikkor-z-58mmf0.95_ex1.txt` — Nikkor Z 58mm f/0.95,
@@ -862,6 +872,75 @@ not pay.
 - Duplication. A second trace means two implementations of the same optics, which can drift.
   The 1951 checks and the cross-validation against `RayTrace` are the defence; a test that
   compares the two on every committed prescription would make the drift visible.
+
+## Data layout
+
+No per-ray or per-segment objects. Rays are held as parallel primitive arrays, one array
+per attribute, indexed by ray.
+
+### Why, specifically
+
+The usual argument is allocation, and that applies — `RayPkg` plus a `RaySeg` per surface
+means 31 objects per ray on the primary test case, and the Jacobian traces tens of thousands
+of rays per iteration. But there is a second reason particular to this work:
+**the derivative recursion needs the trace intermediates at every surface, after the trace
+has finished.**
+
+Eq. (6.8) builds the cumulative matrices from the image end backwards,
+`C_i' = C_(i+1)*T_i` and `C_i = C_i'*R_i`, and Table I writes the elements of `T_i` and `R_i`
+in terms of `eps`, `alpha`, `xi`, `xi'`, `g`, `F`, `G`, `X1`, `y1` and `z1` at that surface.
+So the forward trace must *retain* those per surface rather than discard them, or the
+backward pass pays for a second trace. That is around twenty doubles per ray per surface,
+which is exactly the case where an object per segment is the wrong shape and a flat array is
+the right one.
+
+### The shape
+
+Per surface, a set of `double[nRays]` arrays — position, direction, unit normal, `alpha`,
+`xi`, `xi'`, `g`, `L`, `u`, `l`, `f`, `F`, `G` — rather than a three-dimensional array or a
+single flat block with computed offsets. Two reasons:
+
+- **Traceability.** `y1[k] = y0[k] + L0[k]*Y0[k]` reads as Eq. (1.11). The same line written
+  against a flat block with an attribute opcode and index arithmetic does not, and the
+  requirement that every step be checkable against the printed page outranks a marginal
+  cache gain.
+- **Vectorisation.** With the inner loop over rays at a fixed surface, the surface's
+  constants — `c`, `K`, the coefficients, the indices — are loop invariant, and the loop
+  body is straight-line arithmetic over `double[]`, which the JIT can vectorise. The
+  opposite nesting cannot.
+
+**Block over rays.** Retaining twenty doubles per ray per surface for 30 surfaces and 15,000
+rays is roughly 70 MB, which is pointless when rays are independent. Process them in blocks
+of a few hundred so the working set stays cache-resident and memory is bounded by the block,
+not the bundle.
+
+### Open questions on the layout
+
+- **The deformation iteration.** Eqs. (1.12)–(1.21) iterate per ray with a data-dependent
+  count. Surface-at-a-time processing then either runs every ray to the worst-case count —
+  cheap enough, since the paper reports about four iterations — or carries a mask. Not yet
+  decided; measure before choosing.
+- **Failed rays.** A missed surface or total internal reflection must not corrupt the other
+  lanes. A validity mask per ray, with failed lanes computing unused values, is the
+  straightforward answer, and it also gives the Jacobian the per-ray validity it already
+  needs.
+- **What not to store.** `alpha` is `eps x Q` and could be recomputed in the backward pass
+  instead of retained, trading three doubles per ray per surface for a cross product. Decide
+  by measurement, not in advance.
+
+### Licence boundary
+
+The project's BeamFour-derived module, `beam42/`, holds its ray data as
+`dRays[kray][jsurf][iattrib]` with attribute opcodes and parallel `isRayOK[]`-style masks.
+**That module is GPL-2.0 only**, which is why it is segregated from the rest of the project,
+and the `feder` package is GPL-3.
+
+The general technique — parallel primitive arrays instead of objects — is not anyone's
+property and is adopted freely. What must not happen is porting or transliterating code from
+`beam42/`, or reproducing its attribute-opcode scheme and array shapes as a design to be
+copied. The layout above is derived from what Feder's equations carry, which is why it is
+indexed by named attribute rather than by opcode. If a question arises that seems to want an
+answer from `beam42/`, it wants the author's decision first.
 
 ## Scope
 

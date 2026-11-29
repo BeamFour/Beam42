@@ -8,6 +8,13 @@ reports the weighted sum of squared residuals on those launches. LensTool2
 writes `<specfile>-feder-trial6.txt` and generates its usual RayOptics report.
 RayOptics is the default backend.
 
+Feder also supports uncentred contrast trials without contrast balance
+in configuration 0. It captures the trial's shears, ray launches,
+quadrature weights, and reference spheres once. The analytic solve holds
+these fixed. Each wavelength's sphere uses the common reference-image
+centre and its own radius. The usual RayOptics report is evaluated
+after the solve.
+
 The numbered trial supplies the Feder solve grid. To reproduce the
 Noct Nikkor Trial 6 standalone benchmark, add this line to `[trial 6]`:
 

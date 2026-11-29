@@ -12,6 +12,9 @@ import org.redukti.feder.FederRays;
 import org.redukti.feder.FederSystem;
 import org.redukti.feder.FederTrace;
 import org.redukti.feder.FederWaveAberration;
+import org.redukti.optim.Goal;
+import org.redukti.optim.GoalContrast;
+import org.redukti.optim.OptimizationBuilder;
 import org.redukti.optim.OptimizationTrial;
 
 import java.nio.file.Files;
@@ -34,15 +37,21 @@ public final class FederContrastTrialProbe {
     private record Perturbation(FederVariable variable, double step) {}
 
     public static void main(String[] args) throws Exception {
-        if (args.length == 0 || args.length > 2)
-            throw new IllegalArgumentException("expected prescription path and optional frozen vignetting flag");
+        if (args.length == 0 || args.length > 3)
+            throw new IllegalArgumentException("expected prescription path, optional frozen flag and optional solve flag");
         var text = Files.readString(Path.of(args[0]));
-        if (args.length == 2) {
-            if (!args[1].equals("frozen"))
-                throw new IllegalArgumentException("expected frozen");
+        var flags = List.of(args).subList(1, args.length);
+        if (flags.stream().anyMatch(flag -> !flag.equals("frozen") && !flag.equals("solve")))
+            throw new IllegalArgumentException("expected frozen or solve");
+        if (flags.contains("frozen")) {
             text = text.replaceFirst("(?m)^vignetting[ \\t]+set-pupil[ \\t]*$", "vignetting set-vig frozen");
         }
-        var setup = OptimizationTrial.read(text, 1, true).build();
+        var builder = OptimizationTrial.read(text, 1, true);
+        if (flags.contains("solve")) {
+            solve(builder);
+            return;
+        }
+        var setup = builder.build();
         var analysis = setup.analysis();
         analysis.compute();
         var model = analysis._opt_model;
@@ -115,6 +124,52 @@ public final class FederContrastTrialProbe {
             assertTrue(maxSharedCentreError < 1e-5, "shared-centre OPD error: " + maxSharedCentreError);
             assertTrue(maxDerivativeError < 1e-4, "fixed-sphere derivative error: " + maxDerivativeError);
         }
+    }
+
+    private static void solve(OptimizationBuilder builder) {
+        var rayOptics = builder.build();
+        rayOptics.analysis().compute();
+        double freshBefore = contrastSse(rayOptics.goals());
+        var feder = builder.buildFeder();
+        var optimizer = feder.optimizer();
+        double[] x = optimizer.initialCoordinates();
+        double[] initial = optimizer.residuals(x);
+        int pairs = 0;
+        double contrastBefore = 0.0;
+        for (int i = 0; i < initial.length; i++) {
+            if (feder.goals().get(i) instanceof FederGoal.ContrastPair) {
+                contrastBefore += initial[i] * initial[i];
+                pairs++;
+            }
+        }
+        System.out.printf(Locale.ROOT, "Trial 1: %d variables, %d contrast pairs, frozen %.8f, RayOptics %.8f%n",
+                x.length, pairs, contrastBefore, freshBefore);
+        assertTrue(Math.abs(contrastBefore - freshBefore) < 1e-6 * freshBefore, "baseline contrast merit disagrees");
+
+        long start = System.nanoTime();
+        var accepted = feder.solveAndApply(1e-5);
+        double contrastAfter = 0.0;
+        for (int i = 0; i < initial.length; i++)
+            if (feder.goals().get(i) instanceof FederGoal.ContrastPair)
+                contrastAfter += accepted.residuals()[i] * accepted.residuals()[i];
+        System.out.printf(Locale.ROOT, "Feder status %d, frozen contrast %.8f -> %.8f, %.3f s%n",
+                accepted.status(), contrastBefore, contrastAfter, (System.nanoTime() - start) / 1e9);
+        rayOptics.analysis().compute();
+        System.out.printf(Locale.ROOT, "RayOptics recalibrated contrast %.8f -> %.8f%n",
+                freshBefore, contrastSse(rayOptics.goals()));
+        assertTrue(contrastAfter < contrastBefore);
+    }
+
+    private static double contrastSse(Goal[] goals) {
+        double sum = 0.0;
+        for (var goal : goals) {
+            if (!(goal instanceof GoalContrast) || goal._weight == 0.0) continue;
+            double value = goal.value();
+            if (!Double.isFinite(value) || value >= org.redukti.optim.LMDerMeritFunction.BIGVAL)
+                return Double.POSITIVE_INFINITY;
+            sum += goal._weight * value * value;
+        }
+        return sum;
     }
 
     private record Trace(FederRays rays, List<FederTrace.Surface> records, double[] starts) {}

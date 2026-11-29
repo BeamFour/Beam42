@@ -10,7 +10,7 @@ import org.redukti.feder.FederSystem;
 /** Optimization goals. Lengths use optical system units and MTF is a fraction. */
 public sealed interface FederGoal permits FederGoal.SpotRms, FederGoal.RayAberration,
         FederGoal.GeometricMtf, FederGoal.EdgeGap, FederGoal.EffectiveFocalLength,
-        FederGoal.FNumber, FederGoal.ParameterAnchor {
+        FederGoal.FNumber, FederGoal.ParameterAnchor, FederGoal.ContrastPair {
     double target();
     double weight();
 
@@ -68,6 +68,22 @@ public sealed interface FederGoal permits FederGoal.SpotRms, FederGoal.RayAberra
                 throw new IllegalArgumentException("invalid geometric MTF goal");
             validateGoal(target, weight);
         }
+    }
+
+    /** Paired OPD in waves, with both ray indices local to one wavelength block. */
+    record ContrastPair(int band, int reference, int partner, double imageY, double imageZ,
+                        double radius, double wavelength, double weight) implements FederGoal {
+        public ContrastPair {
+            if (band < 0 || reference < 0 || partner < 0 || reference == partner
+                    || !Double.isFinite(imageY) || !Double.isFinite(imageZ)
+                    || !(radius > 0.0) || !Double.isFinite(radius * radius)
+                    || !(wavelength > 0.0) || !Double.isFinite(wavelength))
+                throw new IllegalArgumentException("invalid fixed-sphere contrast pair");
+            validateGoal(0.0, weight);
+        }
+
+        @Override
+        public double target() { return 0.0; }
     }
 
     /** Anchors a gap between optical surfaces at a fixed radial height. */

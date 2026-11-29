@@ -74,6 +74,30 @@ class FederOptimizerTest {
     }
 
     @Test
+    void weightedContrastJacobianMatchesDifferencesInBothBands() {
+        var system = lens();
+        var optimizer = new FederOptimizer(List.of(
+                new FederOptimizer.Wavelength(system, RAYS),
+                new FederOptimizer.Wavelength(system, RAYS.subList(1, RAYS.size()))),
+                List.of(new FederVariable(new FederPerturbation.Curvature(1), 1e-3),
+                        new FederVariable(new FederPerturbation.Separation(2), 1.0)),
+                List.of(new FederGoal.ContrastPair(0, 0, 1, 2.3, 0, 63, 0.0005876, 0.25),
+                        new FederGoal.ContrastPair(1, 1, 2, 2.3, 0, 62, 0.0004861, 0.75)));
+        double[] x = {0.1, -0.2};
+        var evaluation = optimizer.evaluate(x);
+        double step = 1e-4;
+        for (int column = 0; column < x.length; column++) {
+            double[] plus = x.clone(), minus = x.clone();
+            plus[column] += step;
+            minus[column] -= step;
+            double[] upper = optimizer.residuals(plus), lower = optimizer.residuals(minus);
+            for (int row = 0; row < upper.length; row++)
+                assertEquals((upper[row] - lower[row]) / (2 * step),
+                        evaluation.jacobian()[row + column * upper.length], 1e-6);
+        }
+    }
+
+    @Test
     void optimizerReducesSpotRmsByVaryingBackFocus() {
         FederSystem initial = lens();
         var goal = new FederGoal.SpotRms(List.of(new FederGoal.SpotSample(0, 1),

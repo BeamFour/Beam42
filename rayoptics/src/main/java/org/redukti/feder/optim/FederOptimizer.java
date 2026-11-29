@@ -4,6 +4,8 @@
 package org.redukti.feder.optim;
 
 import org.redukti.feder.FederCumulative;
+import org.redukti.feder.FederPathDerivatives;
+import org.redukti.feder.FederWaveAberration;
 import org.redukti.feder.FederRays;
 import org.redukti.feder.FederPerturbation;
 import org.redukti.feder.FederSurface;
@@ -23,6 +25,7 @@ import java.util.List;
 public final class FederOptimizer {
     private final List<Wavelength> wavelengths;
     private final int rayCount;
+    private final boolean contrast;
     private final List<FederVariable> variables;
     private final List<FederGoal> goals;
     private final List<FederRadialClearance> clearances;
@@ -55,6 +58,7 @@ public final class FederOptimizer {
         rayCount = this.wavelengths.stream().mapToInt(w -> w.launches().size()).sum();
         this.variables = List.copyOf(variables);
         this.goals = List.copyOf(goals);
+        contrast = this.goals.stream().anyMatch(FederGoal.ContrastPair.class::isInstance);
         this.clearances = List.copyOf(clearances);
         if (this.wavelengths.isEmpty() || variables.isEmpty() || goals.size() < variables.size())
             throw new IllegalArgumentException("provide launches and at least as many goals as variables");
@@ -68,8 +72,12 @@ public final class FederOptimizer {
         var parameters = new HashSet<>();
         for (FederVariable variable : this.variables) {
             variable.validate(image);
-            if (this.wavelengths.size() > 1 && variable.parameter() instanceof FederPerturbation.Index)
-                throw new IllegalArgumentException("multi-wavelength index variables require a dispersion model");
+            if (variable.parameter() instanceof FederPerturbation.Index) {
+                if (contrast)
+                    throw new IllegalArgumentException("contrast does not support index variables");
+                if (this.wavelengths.size() > 1)
+                    throw new IllegalArgumentException("multi-wavelength index variables require a dispersion model");
+            }
             if (!parameters.add(variable.parameter()))
                 throw new IllegalArgumentException("duplicate optimization parameter: " + variable.parameter());
         }
@@ -91,6 +99,10 @@ public final class FederOptimizer {
             } else if (goal instanceof FederGoal.ParameterAnchor anchor) {
                 if (anchor.parameter().surface() >= image)
                     throw new IllegalArgumentException("anchor must lie on an optical surface");
+            } else if (goal instanceof FederGoal.ContrastPair pair) {
+                if (pair.band() >= this.wavelengths.size()
+                        || Math.max(pair.reference(), pair.partner()) >= this.wavelengths.get(pair.band()).launches().size())
+                    throw new IllegalArgumentException("contrast pair is outside its wavelength block");
             } else if (goal instanceof FederGoal.RayAberration aberration) {
                 checkRay(aberration.ray());
                 checkRay(aberration.referenceRay());
@@ -215,7 +227,8 @@ public final class FederOptimizer {
     }
 
     private record TraceBlock(FederSystem system, int offset, int count,
-                              List<FederTrace.Surface> records) {
+                              List<FederTrace.Surface> records, double[] paths) {
+        FederTrace.Surface image() { return records.get(records.size() - 1); }
     }
 
     private record Intercepts(double[] y, double[] z) {
@@ -249,6 +262,7 @@ public final class FederOptimizer {
             var rays = new FederRays(launches.size());
             for (int i = 0; i < rays.size; i++)
                 launches.get(i).place(rays, i);
+            double[] paths = contrast ? FederWaveAberration.startTerms(rays) : null;
             var records = system.trace(rays);
             for (int i = 0; i < rays.size; i++) {
                 if (!rays.valid[i] || !Double.isFinite(rays.y[i]) || !Double.isFinite(rays.z[i]))
@@ -256,11 +270,14 @@ public final class FederOptimizer {
             }
             System.arraycopy(rays.y, 0, intercepts.y, offset, rays.size);
             System.arraycopy(rays.z, 0, intercepts.z, offset, rays.size);
-            blocks.add(new TraceBlock(system, offset, rays.size, records));
+            if (paths != null)
+                for (int i = 0; i < paths.length; i++)
+                    paths[i] = FederWaveAberration.opticalPath(system, records, i, paths[i]);
+            blocks.add(new TraceBlock(system, offset, rays.size, records, paths));
             offset += rays.size;
         }
         FederSystem reference = blocks.get(0).system();
-        double[] residuals = residuals(reference, intercepts);
+        double[] residuals = residuals(reference, intercepts, blocks);
         for (double residual : residuals)
             if (!Double.isFinite(residual))
                 return null;
@@ -281,7 +298,7 @@ public final class FederOptimizer {
         return new FederSystem(surfaces);
     }
 
-    private double[] residuals(FederSystem system, Intercepts rays) {
+    private double[] residuals(FederSystem system, Intercepts rays, List<TraceBlock> blocks) {
         double[] residuals = new double[goals.size()];
         for (int i = 0; i < goals.size(); i++) {
             FederGoal goal = goals.get(i);
@@ -290,6 +307,10 @@ public final class FederOptimizer {
                 value = spot(rays, spot).rms();
             } else if (goal instanceof FederGoal.GeometricMtf mtf) {
                 value = mtf(rays, mtf, null);
+            } else if (goal instanceof FederGoal.ContrastPair pair) {
+                var block = blocks.get(pair.band());
+                value = (contrastPath(block, pair, pair.partner())
+                        - contrastPath(block, pair, pair.reference())) / pair.wavelength();
             } else if (goal instanceof FederGoal.EdgeGap gap) {
                 value = FederGoal.EdgeGap.gapAt(system, gap.surface(), gap.height());
             } else if (goal instanceof FederGoal.ParameterAnchor anchor) {
@@ -348,6 +369,12 @@ public final class FederOptimizer {
                     for (int k = 0; k < mtf.samples().size(); k++)
                         derivative += mtfSensitivities[i][k]
                                 * derivatives[mtf.samples().get(k).ray()][axis];
+                } else if (goal instanceof FederGoal.ContrastPair pair) {
+                    var block = trial.blocks().get(pair.band());
+                    derivative = (contrastDerivative(block, pair, pair.partner(), variable.parameter(),
+                            derivatives[block.offset() + pair.partner()])
+                            - contrastDerivative(block, pair, pair.reference(), variable.parameter(),
+                            derivatives[block.offset() + pair.reference()])) / pair.wavelength();
                 } else if (goal instanceof FederGoal.EdgeGap gap) {
                     derivative = edgeDerivative(trial.system(), gap, variable.parameter());
                 } else if (goal instanceof FederGoal.ParameterAnchor anchor) {
@@ -370,6 +397,30 @@ public final class FederOptimizer {
                 jacobian[i + j * stride] = scaled;
             }
         }
+    }
+
+    private static double contrastPath(TraceBlock block, FederGoal.ContrastPair pair, int ray) {
+        var image = block.image();
+        double y = image.y[ray] - pair.imageY(), z = image.z[ray] - pair.imageZ();
+        double along = y * image.dirY[ray] + z * image.dirZ[ray];
+        double q = y * y + z * z - along * along;
+        double root = Math.sqrt(pair.radius() * pair.radius() - q);
+        return imageIndex(block.system()) * (along - q / (pair.radius() + root)) - block.paths()[ray];
+    }
+
+    private static double contrastDerivative(TraceBlock block, FederGoal.ContrastPair pair, int ray,
+                                             FederPerturbation.Parameter parameter, double[] d) {
+        var image = block.image();
+        double y = image.y[ray] - pair.imageY(), z = image.z[ray] - pair.imageZ();
+        double along = y * image.dirY[ray] + z * image.dirZ[ray];
+        double direction = y * d[2] + z * d[3];
+        double dAlong = d[0] * image.dirY[ray] + d[1] * image.dirZ[ray] + direction;
+        double q = y * y + z * z - along * along;
+        double dCorrection = (y * d[0] + z * d[1] - along * dAlong) /
+                Math.sqrt(pair.radius() * pair.radius() - q);
+        // The projected intercept motion cancels the image term in the optical path derivative.
+        return imageIndex(block.system()) * (direction - dCorrection)
+                - FederPathDerivatives.local(block.system(), block.records(), parameter, ray);
     }
 
     private static double imageIndex(FederSystem system) {

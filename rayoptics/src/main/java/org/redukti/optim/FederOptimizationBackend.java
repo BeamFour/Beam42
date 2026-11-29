@@ -3,6 +3,8 @@
 // License GPL v3
 package org.redukti.optim;
 
+import org.redukti.analysis.ContrastAnalysis;
+import org.redukti.analysis.ContrastOptions;
 import org.redukti.analysis.SpotAnalysis;
 import org.redukti.analysis.SpotOptions;
 import org.redukti.analysis.SpotAnalysisResult;
@@ -12,10 +14,12 @@ import org.redukti.feder.optim.FederGoal;
 import org.redukti.feder.optim.FederOptimizer;
 import org.redukti.feder.optim.FederVariable;
 import org.redukti.feder.optim.RayLaunch;
+import org.redukti.rayoptics.optical.OpticalModel;
 import org.redukti.spec.Prescription;
 import org.redukti.spec.RayOpticsModelBuilder;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
@@ -46,6 +50,7 @@ public final class FederOptimizationBackend {
 
         public FederOptimizer optimizer() { return optimizer; }
         public List<FederGoal> goals() { return goals; }
+        /** Spot samples for an MTF setup, or null for a contrast setup. */
         public SpotAnalysisResult spots() { return spots; }
         public double[] baselineParaxial() { return baselineParaxial.clone(); }
         public int variableCount() { return problem.variables().size(); }
@@ -82,21 +87,29 @@ public final class FederOptimizationBackend {
     static Setup build(OptimizationProblem problem) {
         var config = problem.configuration();
         var prescription = problem.prescription();
-        if (problem.mtfTargets().isEmpty() || config.spotRmsGoals != null
+        boolean contrast = !config.contrastGoals.isEmpty();
+        if ((contrast ? !problem.mtfTargets().isEmpty() : problem.mtfTargets().isEmpty()) || config.spotRmsGoals != null
                 || config.spotMaxRadiusGoals != null || config.addSpotDeviationGoals
-                || config.addRayAberrationGoals || !config.contrastGoals.isEmpty()
+                || config.addRayAberrationGoals || config.contrastBalanceFields != null
+                || (contrast && config.centerContrastResiduals)
                 || config.paraxialGoals.stream().anyMatch(goal ->
                         goal.paraxId() != ParaxHelper.Effective_focal_length && goal.paraxId() != ParaxHelper.Fno)
                 || !problem.additionalVariables().isEmpty() || !problem.additionalGoalFactories().isEmpty())
-            throw new IllegalArgumentException("Feder requires geometric MTF goals, with optional EFL, f-number and geometry penalties");
-        if (prescription._configurations != null || config.scenario != 0)
-            throw new IllegalArgumentException("Feder requires a single-configuration prescription");
+            throw new IllegalArgumentException("Feder requires geometric MTF or uncentred, unbalanced contrast goals, with optional EFL, f-number and geometry penalties");
+        if (config.scenario != 0 || (!contrast && prescription._configurations != null))
+            throw new IllegalArgumentException("Feder requires configuration 0 and a single-configuration prescription for MTF");
         if (!config.solverTolerances.equals(SolverTolerances.DEFAULTS))
             throw new IllegalArgumentException("Feder does not support trial solver settings");
 
         var variables = problem.variables().stream().map(FederOptimizationBackend::variable).toList();
         var model = new RayOpticsModelBuilder(prescription)
                 .build_optical_model(true, config.fields, false, config.vigType, true, config.scenario);
+        var coefficients = new double[model.seq_model.get_num_surfaces()][];
+        for (int i = 0; i < prescription._surfaces.length; i++)
+            coefficients[i + 1] = prescription._surfaces[i].get_aspheric_coeffs();
+
+        if (contrast)
+            return buildContrast(problem, variables, model, coefficients);
         var options = new SpotOptions().check_apertures(config.checkSpotApertures);
         if (config.useHexapolarSpotPattern)
             options.use_hexapolar().num_rays(config.hexapolarSpotRays);
@@ -105,10 +118,6 @@ public final class FederOptimizationBackend {
                     .num_spokes(config.gaussianQuadratureSpokes)
                     .inner_pupil_radius(config.gaussianQuadratureInnerRadius);
         var spots = SpotAnalysis.eval(model, options);
-
-        var coefficients = new double[model.seq_model.get_num_surfaces()][];
-        for (int i = 0; i < prescription._surfaces.length; i++)
-            coefficients[i + 1] = prescription._surfaces[i].get_aspheric_coeffs();
 
         var samples = new ArrayList<List<FederGoal.SpotSample>>();
         for (int field = 0; field < config.fields.length; field++)
@@ -148,6 +157,85 @@ public final class FederOptimizationBackend {
                         mtf.sagittal() ? FederGoal.Axis.Z : FederGoal.Axis.Y,
                         mtf.frequency(), mtf.target(), mtf.weight()));
         }
+        return finish(problem, variables, model, bands, goals, spots);
+    }
+
+    private static Setup buildContrast(OptimizationProblem problem, List<FederVariable> variables,
+                                       OpticalModel model, double[][] coefficients) {
+        var config = problem.configuration();
+        var prescription = problem.prescription();
+        var wavelengths = Arrays.stream(prescription._wvls).boxed().sorted(Comparator.comparingDouble(
+                w -> Math.abs(w - model.seq_model.central_wavelength()))).toList();
+        var launches = new ArrayList<List<RayLaunch>>();
+        for (double wavelength : wavelengths)
+            launches.add(new ArrayList<>());
+        var goals = new ArrayList<FederGoal>();
+        var fields = Arrays.asList(model.optical_spec.fov.fields);
+        for (var curve : config.contrastGoals) {
+            var options = new ContrastOptions(curve.frequency).num_rings(config.contrastRings)
+                    .num_spokes(config.contrastSpokes).calibrate_frequency(config.calibrateContrastFrequency)
+                    .aim_exit_pupil(config.aimContrastAtExitPupil);
+            var result = ContrastAnalysis.eval(model, options, (rays, field, wavelength, focus) -> {
+                int fieldIndex = fields.indexOf(field);
+                int band = wavelengths.indexOf(wavelength);
+                int spectralIndex = 0;
+                while (prescription._wvls[spectralIndex] != wavelength)
+                    spectralIndex++;
+                double weight = prescription._wts[spectralIndex] * rays.weight();
+                double sagittal = weight * curve.sagittalWeights[fieldIndex];
+                double tangential = weight * curve.tangentialWeights[fieldIndex];
+                if (sagittal == 0.0 && tangential == 0.0)
+                    return null;
+                if (rays.reference() == null || rays.sagittal() == null || rays.tangential() == null)
+                    throw new IllegalArgumentException("failed baseline contrast ray at field " + field.y
+                            + ", wavelength " + wavelength + ", frequency " + curve.frequency);
+                var raysInBand = launches.get(band);
+                int reference = raysInBand.size();
+                raysInBand.add(RayLaunch.fromRayOptics(rays.reference(), LAUNCH_DISTANCE));
+                var sphere = field.ref_sphere;
+                for (int axis = 0; axis < 2; axis++) {
+                    double goalWeight = axis == 0 ? sagittal : tangential;
+                    if (goalWeight == 0.0) continue;
+                    int partner = raysInBand.size();
+                    raysInBand.add(RayLaunch.fromRayOptics(
+                            axis == 0 ? rays.sagittal() : rays.tangential(), LAUNCH_DISTANCE));
+                    goals.add(new FederGoal.ContrastPair(band, reference, partner,
+                            sphere.image_pt.y, sphere.image_pt.x, sphere.ref_sphere_radius,
+                            model.nm_to_sys_units(wavelength), goalWeight));
+                }
+                return null;
+            });
+            for (var field : result.fields)
+                for (var band : field.wavelengths())
+                    if (band.samples().stream().anyMatch(sample -> !sample.valid()))
+                        throw new IllegalArgumentException("invalid baseline contrast sample at field "
+                                + field.field().y + ", wavelength " + band.wavelength());
+        }
+
+        if (goals.isEmpty())
+            throw new IllegalArgumentException("Feder contrast requires a positive-weight sample");
+
+        var bands = new ArrayList<FederOptimizer.Wavelength>();
+        for (int i = 0; i < wavelengths.size(); i++) {
+            var system = FederSystem.fromModel(model, wavelengths.get(i), LAUNCH_DISTANCE, coefficients);
+            if (!launches.get(i).isEmpty()) {
+                bands.add(new FederOptimizer.Wavelength(system, launches.get(i)));
+            } else {
+                // Keep the reference band and preserve wavelength-block indices for the goals.
+                var field = model.optical_spec.fov.fields[0];
+                var chief = org.redukti.rayoptics.raytr.Trace.setup_pupil_coords(model, field,
+                        wavelengths.get(i), model.optical_spec.defocus().get_focus(), null, null);
+                bands.add(new FederOptimizer.Wavelength(system, List.of(
+                        RayLaunch.fromRayOptics(chief.chief_ray_pkg.chief_ray, LAUNCH_DISTANCE))));
+            }
+        }
+        addGeometryGoals(problem, variables, bands.get(0).system(), goals);
+        return finish(problem, variables, model, bands, goals, null);
+    }
+
+    private static Setup finish(OptimizationProblem problem, List<FederVariable> variables,
+                                OpticalModel model, List<FederOptimizer.Wavelength> bands,
+                                List<FederGoal> goals, SpotAnalysisResult spots) {
         var efl = problem.effectiveFocalLength();
         if (efl.weight() > 0.0)
             goals.add(new FederGoal.EffectiveFocalLength(efl.target(), efl.weight()));

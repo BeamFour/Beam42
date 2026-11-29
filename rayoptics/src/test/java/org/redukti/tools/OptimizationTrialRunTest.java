@@ -58,8 +58,10 @@ class OptimizationTrialRunTest {
         var spec = otus(dir);
         var arguments = Args.parseArguments(new String[]{"--specfile", spec.toString(),
                 "--optimize", "3", "--optimize-backend", "feder"});
+        String centredContrast = Files.readString(spec).replace(
+                "[trial 3]", "[trial 3]\ngoal contrast centering yes");
         var error = assertThrows(IllegalArgumentException.class,
-                () -> LensTool2.runOptimizationTrial(Files.readString(spec), arguments));
+                () -> LensTool2.runOptimizationTrial(centredContrast, arguments));
         assertTrue(error.getMessage().contains("geometric MTF"));
         assertFalse(Files.exists(dir.resolve("otus-feder-trial3.txt")));
     }

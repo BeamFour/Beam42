@@ -850,7 +850,7 @@ public class LensTool2 {
             System.err.println("       --optimize-goal defaults to contrast; mtf uses the geometric MTF directly, which stalls more easily");
             System.err.println("       --optimize n runs the specfile's [trial n] section, writes the result as <specfile>-trial<n>.txt and reports on it");
             System.err.println("         a [pipeline n] section runs its trials in order, each starting from the last result, and writes <specfile>-pipeline<n>.txt");
-            System.err.println("       --optimize-backend feder selects the analytic backend for supported numbered MTF trials");
+            System.err.println("       --optimize-backend feder selects the analytic backend for supported numbered MTF or contrast trials");
             System.err.println("       --vig-type settles the models the analysis outputs are computed from; the layouts and --optimize set their own");
             System.err.println("       --output-pupil-maps writes pupil[-semi-skew|-skew].svg and pupil-report.txt: the part of each field's pupil the lens passes,");
             System.err.println("         the surface that blocks the rest, and how well the vignetting factors describe it; --pupil-map-samples sets the grid, default "

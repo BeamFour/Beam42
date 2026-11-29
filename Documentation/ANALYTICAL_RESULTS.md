@@ -1144,5 +1144,15 @@ The probe checks one curvature, separation, conic constant and quartic
 asphere coefficient against central differences. The pupil launches,
 sphere centre, and sphere radius stay fixed. The derivative of the
 chief-ray optical path cancels between the two rays of a pair.
-A production contrast goal still needs to assemble the weighted residuals
-and define when to refresh shears, launches and the reference sphere.
+The Feder backend assembles the weighted contrast residuals using the
+trial's wavelength, orientation, field and quadrature weights. It
+captures the calibrated shear, launch and sphere for each sample once.
+With the frozen-vignetting Trial 1 setup, 58 variables and 5,184 pairs
+gave MINPACK status 1. The contrast-only SSE was 8741.85643 before and
+0.23795 after the fixed-launch solve. Recalibrating and retracing with
+RayOptics gave 8741.85582 before and 0.21453 after. The solve took
+15.5 seconds, excluding setup and the RayOptics recheck. Trial geometry
+and paraxial penalties were active in the solve.
+
+Pass `solve` to the probe for this comparison. LensTool2 can run the
+trial with `--optimize 1 --optimize-backend feder`.

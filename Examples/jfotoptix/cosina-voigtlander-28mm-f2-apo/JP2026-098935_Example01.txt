@@ -62,7 +62,8 @@ Bill: Something wrong between s6 and s10. Magnification measured.
 [trial 1]
 description         Cosina Voigtlander APO-Lanthar 28mm F2.0
 fields              0.0 0.3 0.7 1.0
-vignetting          set-pupil
+#vignetting         set-pupil
+vignetting          set-vig frozen
 vary aspherics      existing
 vary curvatures     all
 vary thicknesses    all
@@ -73,3 +74,18 @@ goal contrast       sampling 6 12
 goal contrast       10 30 50
 goal contrast       calibrate yes
 outdir				try1
+[trial 2]
+description         Cosina Voigtlander APO-Lanthar 28mm F2.0
+fields              0.0 0.3 0.7 0.9 1.0
+#vignetting         set-pupil
+vignetting          set-vig frozen
+vary aspherics      existing
+vary curvatures     all
+vary thicknesses    all
+wavelengths         d F C
+constrain           curvatures
+constrain           thicknesses
+goal contrast       sampling 6 12
+goal contrast       10 30 50
+goal contrast       calibrate yes
+outdir				try2

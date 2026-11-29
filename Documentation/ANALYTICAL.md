@@ -1039,7 +1039,8 @@ Each stage is independently useful and independently verifiable.
    the infinite object.
 3. **The local path derivative**, Eq. (6.13) — **done**, see *Stage 3*. Already verified
    against our trace; re-verify inside the new one, where it is a step rather than a probe.
-4. **The perturbation recursion**, Eqs. (6.1)–(6.9) with Tables I–III — **done** in its forward form, see *Stage 4*. For one variable and
+4. **The perturbation recursion**, Eqs. (6.1)–(6.9) with Tables I–III — **done**, both the
+   forward form and the cumulative matrices; see *Stage 4* and *Stage 4 completed*. For one variable and
    one surface type, checked against the finite-difference column by step sweep. This is
    transcription of tabulated expressions rather than derivation, so the risk is clerical:
    roughly fifty cells, each independently checkable.
@@ -1232,8 +1233,59 @@ median relative error of `4.4e-9` over 354 comparisons at a relative step of `1e
 worst error was `1.0` for high-order coefficient perturbations too small for the finite
 difference to resolve.
 
-The review covers the forward perturbation recursion. Cumulative matrices and end-to-end
+The review covers the forward perturbation recursion. Cumulative matrices are now done (see
+*Stage 4 completed*); end-to-end
 validation of `dH/dp`, including refocusing, are outside the verified scope.
+
+### Stage 4 completed: the cumulative matrices
+
+[FederCumulative](../rayoptics/src/main/java/org/redukti/feder/FederCumulative.java)
+implements Eqs. (6.8) and (6.9): one backward pass accumulates `C_i` and `C_i'`, after which
+each parameter is one to three matrix-vector products — one for a separation, Eq. (4.13),
+two for an index, Eq. (4.12), three for a shape parameter, Eq. (4.14).
+
+Both forms share the direct terms of Table II, which were extracted from
+`FederPerturbation` for the purpose. That makes their agreement a test of the matrices and
+the order they are assembled in, which is where (6.8) and (6.9) can be mis-transcribed while
+every individual expression still looks right, and it needs no finite differences at all.
+
+Over every parameter of the whole lens — 131 of them on the primary test case — the two
+agree to **4.6e-14**, and the forward form is already validated against finite differences,
+so the cumulative form inherits that.
+
+### What the cumulative form is worth
+
+| | one ray, all 131 parameters |
+| --- | --- |
+| forward recursion, one pass per parameter | 0.26 ms |
+| cumulative matrices | 0.10 ms |
+
+2.5x, which is less than the operation count implies: the forward form should be O(L) per
+parameter against O(L) once plus O(1) each. Most of the time in both goes on constructing
+`T` and `R` at each surface and on allocation, not on the products, so the asymptotic
+argument does not show through at this size. The ratio would grow with more parameters per
+surface and with the allocation removed.
+
+The more useful observation is that the absolute numbers are small either way. Neither form
+retraces anything, which was the entire objective; which of the two is used is an
+optimisation, not a correctness matter. The remaining inefficiency — a fresh array per
+matrix product and per direct term — is worth removing when the Jacobian is assembled over
+a ray block rather than one ray, not before.
+
+### Two edge cases the cumulative form exposed
+
+**The focal plane had a placeholder index.** `fromModel` gave the last surface an index of
+1.0 because the model leaves it null, whatever the medium before it. For an air image space
+that is right by accident; for an immersed one it makes `nu != 1` at the focal plane, so
+rays would bend there and `R_last` would stop being the identity that Eq. (6.8) relies on.
+It now takes the index of the space before it. No effect on the primary test case, which is
+why nothing caught it.
+
+**`C_last'` is not one of Feder's matrices.** His `C_i'` is `C_(i+1)*T_i`, and there is no
+transfer out of the focal plane, yet Eq. (4.12) refers to `C_(i+1)'` for the index of the
+space that ends there. What it means in that position is that a direction perturbation
+introduced at the focal plane arrives unchanged, so identity is correct — and holds only
+because `nu = 1` on a locating plane, which is the previous point.
 
 ### Response to the stages 1-4 review
 

@@ -1,5 +1,6 @@
 package org.redukti.examples;
 
+import org.redukti.feder.FederCumulative;
 import org.redukti.feder.FederPerturbation;
 import org.redukti.feder.FederRays;
 import org.redukti.feder.FederSurface;
@@ -101,8 +102,70 @@ public class FederRecursionProbe {
         }
 
         errors.sort(Double::compare);
-        System.out.printf("%d comparisons, median %.1e, worst %.1e%n",
+        System.out.printf("%d comparisons, median %.1e, worst %.1e%n%n",
                 errors.size(), errors.get(errors.size() / 2), errors.get(errors.size() - 1));
+
+        cumulative(system, launches[0]);
+    }
+
+    /**
+     * The cumulative matrices of Eqs. (6.8)-(6.9) against the forward recursion, and what
+     * they cost, over every parameter of the whole lens. That set is the shape of a
+     * Jacobian column block, which is what the cumulative form exists for.
+     */
+    private static void cumulative(FederSystem system, Launch launch) {
+        FederRays rays = launch.rays();
+        List<FederTrace.Surface> records = system.trace(rays);
+
+        List<FederPerturbation.Parameter> all = new ArrayList<>();
+        for (int s = 1; s < system.surfaces.length - 1; s++)
+            all.addAll(parameters(system.surfaces[s], s));
+
+        FederCumulative assembled = FederCumulative.of(system, records, 0);
+        double worst = 0.0;
+        for (FederPerturbation.Parameter p : all) {
+            double[] forward = FederPerturbation.propagate(system, records, 0, p);
+            double[] viaMatrices = assembled.derivative(p);
+            for (int i = 0; i < 4; i++) {
+                double scale = Math.max(1.0, Math.abs(forward[i]));
+                worst = Math.max(worst, Math.abs(viaMatrices[i] - forward[i]) / scale);
+            }
+        }
+        System.out.printf("cumulative against forward, %d parameters: worst %.1e%n",
+                all.size(), worst);
+
+        int repeats = 2000;
+        for (int warm = 0; warm < 200; warm++)
+            time(system, records, all, true);
+        long forwardNanos = time(system, records, all, true);
+        long matrixNanos = time(system, records, all, false);
+        for (int i = 0; i < repeats / 200; i++) {
+            forwardNanos += time(system, records, all, true);
+            matrixNanos += time(system, records, all, false);
+        }
+        System.out.printf("one full parameter set: forward %.2f ms, cumulative %.2f ms, "
+                        + "ratio %.1fx%n",
+                forwardNanos / 1.0e6 / (repeats / 200 + 1),
+                matrixNanos / 1.0e6 / (repeats / 200 + 1),
+                (double) forwardNanos / matrixNanos);
+    }
+
+    private static long time(FederSystem system, List<FederTrace.Surface> records,
+                             List<FederPerturbation.Parameter> all, boolean forward) {
+        long start = System.nanoTime();
+        double sink = 0.0;
+        if (forward) {
+            for (FederPerturbation.Parameter p : all)
+                sink += FederPerturbation.propagate(system, records, 0, p)[0];
+        }
+        else {
+            FederCumulative assembled = FederCumulative.of(system, records, 0);
+            for (FederPerturbation.Parameter p : all)
+                sink += assembled.derivative(p)[0];
+        }
+        if (sink == Double.MIN_VALUE)
+            System.out.print("");
+        return System.nanoTime() - start;
     }
 
     private static List<FederPerturbation.Parameter> parameters(FederSurface surface, int s) {

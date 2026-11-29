@@ -101,7 +101,12 @@ public final class FederSystem {
             SurfaceProfile profile = path.get(i).ifc.profile;
             double thickness = i < last ? model.seq_model.gaps.get(i).thi : 0.0;
             Double index = path.get(i).Indx;
-            double n = index != null ? index : 1.0;
+            // Nothing follows the focal plane, so the model leaves its index null. Giving
+            // it the index of the space before it keeps nu = 1 there, which is what makes
+            // it a locating plane rather than a refracting surface; a fixed 1.0 would bend
+            // every ray at the focal plane of an immersed system.
+            double n = index != null ? index
+                    : result.get(result.size() - 1).n;
 
             double[] coefs = coefficients != null && i < coefficients.length
                     ? coefficients[i] : null;

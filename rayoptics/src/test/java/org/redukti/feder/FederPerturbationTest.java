@@ -138,6 +138,52 @@ public class FederPerturbationTest {
                         new FederPerturbation.Deformation(1, 2)), 1.0e-15);
     }
 
+    /**
+     * The cumulative form of Eqs. (6.8)-(6.9) must give exactly what the forward recursion
+     * gives. Both share the direct terms of Table II, so this compares the matrices and the
+     * order they are assembled in, which is where (6.8) and (6.9) can be mis-transcribed
+     * without any single expression looking wrong. No finite difference is involved.
+     */
+    @Test
+    public void theCumulativeFormAgreesWithTheForwardRecursion() {
+        FederSystem system = system();
+        int compared = 0;
+        for (Launch launch : launches()) {
+            FederRays rays = launch.rays();
+            List<FederTrace.Surface> records = system.trace(rays);
+            assertTrue(rays.valid[0]);
+            FederCumulative cumulative = FederCumulative.of(system, records, 0);
+
+            for (int s = 1; s <= 2; s++)
+                for (FederPerturbation.Parameter p : parameters(system.surfaces[s], s)) {
+                    double[] forward = FederPerturbation.propagate(system, records, 0, p);
+                    double[] assembled = cumulative.derivative(p);
+                    for (int i = 0; i < 4; i++) {
+                        double scale = Math.max(1.0, Math.abs(forward[i]));
+                        assertEquals(forward[i], assembled[i], 1.0e-11 * scale,
+                                p + " component " + i + " on the " + launch.name() + " ray");
+                    }
+                    compared++;
+                }
+        }
+        assertTrue(compared >= 30, "compared " + compared + " parameters");
+    }
+
+    /** And the agreement must not be vacuous: the derivatives are not all zero. */
+    @Test
+    public void theCumulativeFormProducesNonZeroDerivatives() {
+        FederSystem system = system();
+        FederRays rays = launches().get(1).rays();
+        List<FederTrace.Surface> records = system.trace(rays);
+        FederCumulative cumulative = FederCumulative.of(system, records, 0);
+        double worst = 0.0;
+        for (int s = 1; s <= 2; s++)
+            for (FederPerturbation.Parameter p : parameters(system.surfaces[s], s))
+                for (double v : cumulative.derivative(p))
+                    worst = Math.max(worst, Math.abs(v));
+        assertTrue(worst > 1.0e-6, "expected a measurable sensitivity, got " + worst);
+    }
+
     private static List<FederPerturbation.Parameter> parameters(FederSurface surface, int s) {
         List<FederPerturbation.Parameter> list = new ArrayList<>();
         list.add(new FederPerturbation.Curvature(s));

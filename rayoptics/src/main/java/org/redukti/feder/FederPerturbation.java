@@ -215,49 +215,62 @@ public final class FederPerturbation {
         double[] v = new double[4];
         for (int i = 1; i < system.surfaces.length; i++) {
             transfer(system, records, i, ray).apply(v);
-            addTransferTerm(system, records, i, ray, p, v);
+            add(v, directTransfer(system, records, i, ray, p));
             refraction(system, records, i, ray).apply(v);
-            addRefractionTerm(system, records, i, ray, p, v);
+            add(v, directRefraction(system, records, i, ray, p));
         }
         return v;
     }
 
-    /** Table II's {@code y1} and {@code y2} rows: the direct effect on the intercept. */
-    private static void addTransferTerm(FederSystem system,
-                                        List<FederTrace.Surface> records, int i, int ray,
-                                        Parameter p, double[] v) {
+    private static void add(double[] v, double[] term) {
+        if (term == null)
+            return;
+        for (int i = 0; i < 4; i++)
+            v[i] += term[i];
+    }
+
+    /**
+     * Table II's {@code y1} and {@code y2} rows: {@code d_p h_i}, the direct effect of the
+     * varied parameter on the intercept at surface {@code i}. Null where it has none.
+     */
+    public static double[] directTransfer(FederSystem system,
+                                          List<FederTrace.Surface> records, int i, int ray,
+                                          Parameter p) {
         FederTrace.Surface from = records.get(i - 1);
         FederTrace.Surface at = records.get(i);
         int k = p.surface();
 
-        if (p instanceof Separation && i == k + 1) {
-            double scale = at.ex[ray] / at.xi[ray];
-            v[0] += from.dy[ray] * scale;
-            v[1] += from.dz[ray] * scale;
-            return;
-        }
+        if (p instanceof Separation && i == k + 1)
+            return intercept(from, at, ray, 1.0);
         if (!isShape(p))
-            return;
+            return null;
         if (i == k) {
             // The surface's own shape moves where the ray lands on it.
-            double sp = sagSensitivity(system.surfaces[k], at, ray, p);
-            double scale = at.ex[ray] * sp / at.xi[ray];
-            v[0] += from.dy[ray] * scale;
-            v[1] += from.dz[ray] * scale;
+            return intercept(from, at, ray,
+                    sagSensitivity(system.surfaces[k], at, ray, p));
         }
-        else if (i == k + 1) {
+        if (i == k + 1) {
             // And moves where the ray leaves it, so the next transfer starts elsewhere.
-            double sp = sagSensitivity(system.surfaces[k], records.get(k), ray, p);
-            double scale = at.ex[ray] * sp / at.xi[ray];
-            v[0] -= from.dy[ray] * scale;
-            v[1] -= from.dz[ray] * scale;
+            return intercept(from, at, ray,
+                    -sagSensitivity(system.surfaces[k], records.get(k), ray, p));
         }
+        return null;
     }
 
-    /** Table II's {@code Y1} and {@code Z1} rows: the direct effect on the direction. */
-    private static void addRefractionTerm(FederSystem system,
-                                          List<FederTrace.Surface> records, int i, int ray,
-                                          Parameter p, double[] v) {
+    private static double[] intercept(FederTrace.Surface from, FederTrace.Surface at,
+                                      int ray, double sensitivity) {
+        double scale = at.ex[ray] * sensitivity / at.xi[ray];
+        return new double[]{from.dy[ray] * scale, from.dz[ray] * scale, 0.0, 0.0};
+    }
+
+    /**
+     * Table II's {@code Y1} and {@code Z1} rows: {@code d_p theta_i}, the direct effect of
+     * the varied parameter on the direction leaving surface {@code i}. Null where it has
+     * none.
+     */
+    public static double[] directRefraction(FederSystem system,
+                                            List<FederTrace.Surface> records, int i,
+                                            int ray, Parameter p) {
         FederTrace.Surface at = records.get(i);
         int k = p.surface();
 
@@ -265,24 +278,21 @@ public final class FederPerturbation {
             // The varied index is the one leaving surface k and entering surface k + 1, so
             // it appears in both refractions, with opposite signs. Eq. (3.18).
             double n = system.surfaces[k].n;
-            if (i == k) {
-                v[2] -= directionByIndex(at, ray, n, true);
-                v[3] -= directionByIndex(at, ray, n, false);
-            }
-            else if (i == k + 1) {
-                v[2] += directionByIndex(at, ray, n, true);
-                v[3] += directionByIndex(at, ray, n, false);
-            }
-            return;
+            double sign = i == k ? -1.0 : i == k + 1 ? 1.0 : 0.0;
+            if (sign == 0.0)
+                return null;
+            return new double[]{0.0, 0.0,
+                    sign * directionByIndex(at, ray, n, true),
+                    sign * directionByIndex(at, ray, n, false)};
         }
         if (!isShape(p) || i != k)
-            return;
+            return null;
 
         // Table II's V factor: the surface tilts under the ray, so it refracts differently.
         double vFactor = at.g[ray] * at.dx[ray] * at.ex[ray] * at.ex[ray] / at.xiPrime[ray];
         double bp = slopeSensitivity(system.surfaces[k], at, ray, p);
-        v[2] -= vFactor * at.y[ray] * bp;
-        v[3] -= vFactor * at.z[ray] * bp;
+        return new double[]{0.0, 0.0,
+                -vFactor * at.y[ray] * bp, -vFactor * at.z[ray] * bp};
     }
 
     /**

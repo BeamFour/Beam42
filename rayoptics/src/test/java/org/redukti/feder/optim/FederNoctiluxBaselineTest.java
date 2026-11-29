@@ -94,19 +94,20 @@ class FederNoctiluxBaselineTest {
 
     /** Runs the dense sampling assessment outside the routine test suite. */
     public static void main(String[] args) throws Exception {
-        if (args.length == 2 && args[0].equals("trial3-round-trip")) {
+        if (args.length == 2 && List.of("trial3-round-trip", "trial3-mtf-only").contains(args[0])) {
+            boolean mtfOnly = args[0].equals("trial3-mtf-only");
             var output = Path.of(args[1]);
             if (Files.exists(output))
                 throw new IllegalArgumentException("Output already exists: " + output);
-            var result = solveTrialThreeWithClearance();
-            validateRoundTrip(result, output);
+            var result = solveTrialThreeWithClearance(!mtfOnly);
+            validateRoundTrip(result, output, mtfOnly);
             return;
         }
         if (args.length > 1 || (args.length == 1
                 && !List.of("accepted", "mtf-solve", "trial3-solve", "trial3-clearance").contains(args[0])))
-            throw new IllegalArgumentException("expected no arguments, accepted, mtf-solve, trial3-solve, trial3-clearance, or trial3-round-trip <output>");
+            throw new IllegalArgumentException("expected no arguments, accepted, mtf-solve, trial3-solve, trial3-clearance, trial3-round-trip <output>, or trial3-mtf-only <output>");
         if (args.length == 1 && args[0].equals("trial3-clearance")) {
-            solveTrialThreeWithClearance();
+            solveTrialThreeWithClearance(true);
             return;
         }
         if (args.length == 1 && args[0].equals("trial3-solve")) {
@@ -524,6 +525,10 @@ class FederNoctiluxBaselineTest {
     }
 
     private static FullTrial fullTrial(Baseline baseline, double minimumClearance) {
+        return fullTrial(baseline, minimumClearance, true);
+    }
+
+    private static FullTrial fullTrial(Baseline baseline, double minimumClearance, boolean includeRms) {
         var prescription = baseline.prescription();
         // The old merit uses micrometres for RMS and fractions for MTF.
         var poly = polyTrial(baseline, 1e6);
@@ -544,6 +549,8 @@ class FederNoctiluxBaselineTest {
         assertEquals(20, variables.size());
 
         var goals = new ArrayList<>(poly.goals());
+        if (!includeRms)
+            goals.removeIf(FederGoal.SpotRms.class::isInstance);
         var clearances = new ArrayList<FederRadialClearance>();
         var parax = baseline.model().optical_spec.parax_data;
         int stop = baseline.model().seq_model.stop_surface;
@@ -561,14 +568,15 @@ class FederNoctiluxBaselineTest {
         return new FullTrial(new FederOptimizer(poly.bands(), variables, goals, clearances), List.copyOf(goals));
     }
 
-    private static FederOptimizer.Result solveTrialThreeWithClearance() throws Exception {
+    private static FederOptimizer.Result solveTrialThreeWithClearance(boolean includeRms) throws Exception {
+        // Both dense solves start from the same feasible restart for a controlled comparison.
         var coarse = fullTrial(baseline());
         var warm = solveFullTrial(coarse, 6, coarse.optimizer().initialCoordinates(), 1e-5);
         double[] restart = Arrays.stream(warm.coordinates()).map(value -> 0.9 * value).toArray();
         double minimum = 0.05;
-        var dense = fullTrial(baseline(24, 48), minimum);
+        var dense = fullTrial(baseline(24, 48), minimum, includeRms);
         var result = solveFullTrial(dense, 24, restart, 1e-4);
-        var replay = fullTrial(baseline(48, 96), minimum);
+        var replay = fullTrial(baseline(48, 96), minimum, includeRms);
         var start = replay.optimizer().evaluate(replay.optimizer().initialCoordinates()).residuals();
         var backedOff = replay.optimizer().evaluate(restart).residuals();
         var accepted = replay.optimizer().evaluate(result.coordinates()).residuals();
@@ -580,7 +588,7 @@ class FederNoctiluxBaselineTest {
         return result;
     }
 
-    private static void validateRoundTrip(FederOptimizer.Result result, Path output) throws Exception {
+    private static void validateRoundTrip(FederOptimizer.Result result, Path output, boolean mtfOnly) throws Exception {
         var original = baseline(48, 96);
         var copy = prescription();
         for (int i = 0; i < copy._surfaces.length; i++) {
@@ -629,7 +637,7 @@ class FederNoctiluxBaselineTest {
         var historical = baseline(readPrescription(examplePath(HISTORICAL)), 48, 96);
         printFreshTrialMetrics("Fresh patent", original, replay);
         printFreshTrialMetrics("Fresh historical Trial 3", historical, replay);
-        printFreshTrialMetrics("Fresh Feder round-trip", rebuilt, replay);
+        printFreshTrialMetrics(mtfOnly ? "Fresh Feder MTF only" : "Fresh Feder round-trip", rebuilt, replay);
     }
 
     private static void printFreshTrialMetrics(String label, Baseline baseline, FullTrial replay) {
@@ -658,9 +666,13 @@ class FederNoctiluxBaselineTest {
         int opticalRows = 5 * FIELDS.length;
         double efl = fresh ? fod.efl : replay.goals().get(opticalRows).target() + residuals[opticalRows];
         double fno = fresh ? fod.fno : replay.goals().get(opticalRows + 1).target() + residuals[opticalRows + 1];
+        double mtfSse = 0.0;
+        for (int row = 0; row < opticalRows; row++)
+            if (replay.goals().get(row) instanceof FederGoal.GeometricMtf)
+                mtfSse += residuals[row] * residuals[row];
         System.out.printf(Locale.ROOT,
-                "%s: spot/MTF target SSE=%.8f EFL=%.8f mm f/%.8f min edge gap=%.8f mm%n",
-                label, squaredNorm(Arrays.copyOf(residuals, opticalRows)), efl, fno,
+                "%s: MTF target SSE=%.8f spot/MTF target SSE=%.8f EFL=%.8f mm f/%.8f min edge gap=%.8f mm%n",
+                label, mtfSse, squaredNorm(Arrays.copyOf(residuals, opticalRows)), efl, fno,
                 minimumEdgeGap(replay.goals(), residuals));
         for (int row = opticalRows + 2; row < residuals.length; row++) {
             var gap = (FederGoal.EdgeGap) replay.goals().get(row);

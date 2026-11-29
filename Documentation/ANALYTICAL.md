@@ -1697,6 +1697,30 @@ Trial 3 result. Sagittal MTF at field 0.6 drops from 0.490 to 0.075 at
 from 76.30 to 184.74. The fixed stop-height f-number anchor used in the
 solve reports f/1.20849, while the rebuilt RayOptics model reports f/1.23729.
 
+### Noctilux Trial 3 with MTF as the only optical goal
+
+Run `FederNoctiluxBaselineTest trial3-mtf-only <output>` with the test
+classpath. Both guarded solves use the same 90% restart from the
+original 6x12 RMS-plus-MTF warm-up. The 24x48 rerun removes the six
+spot RMS rows and retains the 24 MTF rows, paraxial anchors, fractional
+edge penalties and 0.05 mm radial clearance floor. RMS is measured
+during evaluation. The guarded solve returned MINPACK status 2 and
+reduced its total SSE from 3.65923 to 0.48669.
+
+| Design | Frozen 48x96 MTF SSE | Fresh 48x96 MTF SSE | Fresh spot RMS range, µm |
+| --- | ---: | ---: | ---: |
+| Patent start | 5.60468 | 5.60468 | 268.08–367.27 |
+| Historical Trial 3 | | 0.68211 | 21.76–94.29 |
+| Feder RMS and MTF | 1.63280 | 1.76533 | 7.25–60.86 |
+| Feder MTF only | 0.37901 | 0.35130 | 15.67–83.39 |
+
+The [MTF-only prescription](../Examples/jfotoptix/leica-m-noctilux-50mm-f1.2/US003459468_Example01-feder-trial3-mtf-only.txt)
+reproduced the frozen residuals after reloading. The fresh model
+measured 50.12506 mm EFL and f/1.21264. The smallest edge gap was
+1.51663 mm after surface 8. Fresh sagittal MTF at field 0.6 and
+10 cycles/mm rose from 0.07475 to 0.64734 against a target of 0.75.
+Fresh RMS increased at all six fields relative to the combined solve.
+
 ## Noct Nikkor 58 mm f/1.2, version 5 Trial 6
 
 `FederNoctNikkorTrialTest` translates the parsed Trial 6 variables and

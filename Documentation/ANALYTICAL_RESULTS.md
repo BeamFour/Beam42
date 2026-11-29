@@ -1086,3 +1086,32 @@ repository root to repeat the solve. The
 [Feder result](../Examples/jfotoptix/nikkor-58mm-f1.2/version5/Noct-Nikkor-58mmf1.2-feder-trial6.txt)
 was reloaded for the fresh evaluations. The routine test checks every
 Jacobian column against central differences on a 4x8 grid.
+
+## Refreshing launches during geometric MTF optimization
+
+Run `org.redukti.feder.optim.FederRefreshProbe nikkor` or
+`org.redukti.feder.optim.FederRefreshProbe noctilux` from the repository root
+with the test classpath. Each refresh permits 16 residual evaluations
+in a fixed-launch solve, then tries the displacement on a newly aimed
+and vignetted bundle. If fresh total SSE fails to improve, the probe
+halves the displacement up to six times. It keeps the original geometry
+penalties and paraxial anchors. Both final designs are scored after a
+fresh 32x64 trace. Timings exclude the starting setup and final report.
+
+The Noct Nikkor starts from the version 5 prescription and solves on
+12x24 rays. The Noctilux uses the same backed-off warm start as the
+earlier guarded Trial 3 comparison, with 24x48 rays and a 0.05 mm radial
+clearance floor. The Noctilux one-shot solve holds the original
+prescription's launches fixed, as in the earlier run.
+
+| Lens and method | Fresh MTF SSE | Fresh total SSE | EFL, mm | f-number | Minimum anchored edge, mm | Solve time, s |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Noct Nikkor one-shot | 0.16305 | 0.21032 | 58.02717 | 1.20000 | 1.22907 | 10.45 |
+| Noct Nikkor refreshed | 0.25204 | 0.35069 | 58.02050 | 1.20000 | 1.22303 | 24.76 |
+| Noctilux one-shot | 0.35053 | 0.46225 | 50.12506 | 1.21264 | 1.51663 | 3.37 |
+| Noctilux refreshed | 0.27330 | 0.34714 | 50.05404 | 1.20457 | 1.50363 | 24.65 |
+
+The Noct Nikkor accepted seven updates and stopped when backtracking
+could find no further improvement on its solve grid. The Noctilux
+accepted all twelve updates and reached the probe's iteration limit.
+The earlier Noctilux warm-up is excluded from both reported times.

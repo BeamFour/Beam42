@@ -56,8 +56,10 @@ public final class FederOptimizer {
             } else if (goal instanceof FederGoal.EdgeGap gap) {
                 if (gap.surface() >= image - 1)
                     throw new IllegalArgumentException("edge gap must lie between optical surfaces");
-            } else {
-                var aberration = (FederGoal.RayAberration) goal;
+            } else if (goal instanceof FederGoal.FNumber fNumber) {
+                if (fNumber.stopSurface() >= image)
+                    throw new IllegalArgumentException("f-number stop must be an optical surface");
+            } else if (goal instanceof FederGoal.RayAberration aberration) {
                 checkRay(aberration.ray());
                 checkRay(aberration.referenceRay());
             }
@@ -158,7 +160,7 @@ public final class FederOptimizer {
     private Trial requireTrace(double[] coordinates) {
         Trial trial = trace(coordinates);
         if (trial == null)
-            throw new IllegalArgumentException("trial failed to trace all fixed launches");
+            throw new IllegalArgumentException("trial failed to trace fixed launches or evaluate goals");
         return trial;
     }
 
@@ -202,6 +204,10 @@ public final class FederOptimizer {
                 value = mtf(rays, mtf, null);
             } else if (goal instanceof FederGoal.EdgeGap gap) {
                 value = FederGoal.EdgeGap.gapAt(system, gap.surface(), gap.height());
+            } else if (goal instanceof FederGoal.EffectiveFocalLength) {
+                value = FederParaxial.trace(system, -1, null).focalLength(imageIndex(system));
+            } else if (goal instanceof FederGoal.FNumber fNumber) {
+                value = FederParaxial.trace(system, fNumber.stopSurface(), null).fNumber(fNumber.stopHeight());
             } else {
                 var aberration = (FederGoal.RayAberration) goal;
                 double[] coordinate = aberration.axis() == FederGoal.Axis.Y ? rays.y : rays.z;
@@ -252,6 +258,12 @@ public final class FederOptimizer {
                                 * derivatives[mtf.samples().get(k).ray()][axis];
                 } else if (goal instanceof FederGoal.EdgeGap gap) {
                     derivative = edgeDerivative(trial.system(), gap, variable.parameter());
+                } else if (goal instanceof FederGoal.EffectiveFocalLength) {
+                    derivative = FederParaxial.trace(trial.system(), -1, variable.parameter())
+                            .focalLengthDerivative(imageIndex(trial.system()));
+                } else if (goal instanceof FederGoal.FNumber fNumber) {
+                    derivative = FederParaxial.trace(trial.system(), fNumber.stopSurface(), variable.parameter())
+                            .fNumberDerivative(fNumber.stopHeight());
                 } else {
                     var aberration = (FederGoal.RayAberration) goal;
                     int axis = aberration.axis() == FederGoal.Axis.Y ? 0 : 1;
@@ -264,6 +276,10 @@ public final class FederOptimizer {
                 jacobian[i + j * stride] = scaled;
             }
         }
+    }
+
+    private static double imageIndex(FederSystem system) {
+        return system.surfaces[system.surfaces.length - 1].n;
     }
 
     private static double edgeDerivative(FederSystem system, FederGoal.EdgeGap gap,

@@ -326,7 +326,7 @@ class FederNoctiluxBaselineTest {
     }
 
     @Test
-    void edgeGapAnchorsMatchNoctiluxGeometryAndFiniteDifferences() throws Exception {
+    void anchorsMatchNoctiluxBaselineAndFiniteDifferences() throws Exception {
         var baseline = baseline();
         var model = baseline.model();
         double wavelength = model.seq_model.central_wavelength();
@@ -334,10 +334,11 @@ class FederNoctiluxBaselineTest {
         var path = model.seq_model.path(wavelength, null, null, 1);
         var goals = new ArrayList<FederGoal>();
         var variables = new ArrayList<>(trialVariables());
-        // The two end surfaces each affect one internal gap. Include two extra
-        // parameter kinds here to exercise their derivatives independently.
+        // Include every supported parameter kind and the final image separation.
         variables.add(new FederVariable(new FederPerturbation.Conic(1), 0.1));
         variables.add(new FederVariable(new FederPerturbation.Separation(10), 0.1));
+        variables.add(new FederVariable(new FederPerturbation.Index(1), 0.01));
+        variables.add(new FederVariable(new FederPerturbation.Separation(11), 0.1));
         for (int surface : new int[]{1, 10}) {
             var prescriptionSurfaces = baseline.prescription()._surfaces;
             double height = 0.5 * Math.min(
@@ -353,6 +354,13 @@ class FederNoctiluxBaselineTest {
                     surface, height, goal.target(), goal.weight());
             goals.add(goal);
         }
+        var parax = model.optical_spec.parax_data;
+        int stop = model.seq_model.stop_surface;
+        double stopHeight = Math.abs(parax.ax_ray.get(stop).ht);
+        double focalTarget = baseline.prescription()._focal_length;
+        double fNumberTarget = baseline.prescription()._fno;
+        goals.add(new FederGoal.EffectiveFocalLength(focalTarget, 1.0));
+        goals.add(new FederGoal.FNumber(stop, stopHeight, fNumberTarget, 1.0));
         var grid = baseline.analysis().spot_results.get(0).trace_results.stream()
                 .filter(candidate -> candidate.wvl == wavelength).findFirst().orElseThrow();
         var launches = grid.grid.stream().filter(item -> item.valid)
@@ -370,9 +378,20 @@ class FederNoctiluxBaselineTest {
         var zero = optimizer.evaluate(optimizer.initialCoordinates()).residuals();
         assertEquals(0.0, zero[0]);
         assertEquals(0.0, zero[1]);
-        double[] point = {0.4, -0.2, -0.3, 2.2, 0.2, 0.3};
+        assertEquals(parax.fod.efl - focalTarget, zero[2], 1e-10);
+        // RayOptics represents infinity by a large finite object distance.
+        assertEquals(parax.fod.fno - fNumberTarget, zero[3], 1e-8);
+        System.out.printf(Locale.ROOT, "anchors EFL %.9f -> %.9f, f/# %.9f -> %.9f, stop %d height %.9f%n",
+                zero[2] + focalTarget, focalTarget, zero[3] + fNumberTarget, fNumberTarget,
+                stop, stopHeight);
+        double[] point = {0.4, -0.2, -0.3, 2.2, 0.2, 0.3, 0.1, -0.2};
         double error = checkJacobian(optimizer, point, 1e-7, 2e-6);
-        System.out.printf(Locale.ROOT, "edge/MTF mixed Jacobian max error=%g%n", error);
+        var jacobian = optimizer.evaluate(point).jacobian();
+        for (int column : new int[]{2, 3, 4, 7}) {
+            assertEquals(0.0, jacobian[2 + column * goals.size()]);
+            assertEquals(0.0, jacobian[3 + column * goals.size()]);
+        }
+        System.out.printf(Locale.ROOT, "paraxial/edge/MTF mixed Jacobian max error=%g%n", error);
     }
 
     private static List<FederVariable> trialVariables() {

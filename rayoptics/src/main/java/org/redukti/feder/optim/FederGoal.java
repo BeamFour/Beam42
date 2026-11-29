@@ -6,9 +6,10 @@ package org.redukti.feder.optim;
 import java.util.List;
 import org.redukti.feder.FederSystem;
 
-/** Image-plane goals. Lengths use optical system units and MTF is a fraction. */
+/** Optimization goals. Lengths use optical system units and MTF is a fraction. */
 public sealed interface FederGoal permits FederGoal.SpotRms, FederGoal.RayAberration,
-        FederGoal.GeometricMtf, FederGoal.EdgeGap {
+        FederGoal.GeometricMtf, FederGoal.EdgeGap, FederGoal.EffectiveFocalLength,
+        FederGoal.FNumber {
     double target();
     double weight();
 
@@ -77,6 +78,23 @@ public sealed interface FederGoal permits FederGoal.SpotRms, FederGoal.RayAberra
             double u = height * height;
             return system.surfaces[surface].t + system.surfaces[surface + 1].sag(u)
                     - system.surfaces[surface].sag(u);
+        }
+    }
+
+    /** Signed paraxial image-space effective focal length. */
+    record EffectiveFocalLength(double target, double weight) implements FederGoal {
+        public EffectiveFocalLength {
+            validateGoal(target, weight);
+        }
+    }
+
+    /** Paraxial working f-number at infinity for a fixed axial ray height at the stop. */
+    record FNumber(int stopSurface, double stopHeight, double target, double weight) implements FederGoal {
+        public FNumber {
+            if (stopSurface < 1 || !(stopHeight > 0.0) || !Double.isFinite(stopHeight)
+                    || !(target > 0.0))
+                throw new IllegalArgumentException("invalid f-number anchor");
+            validateGoal(target, weight);
         }
     }
 

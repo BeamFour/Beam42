@@ -1504,8 +1504,39 @@ The initial gaps agree with the RayOptics profile geometry within
 a perturbed point check a combined edge-gap and MTF Jacobian, including
 curvature, conic, asphere and separation columns. The maximum absolute
 error across that matrix was `1.72e-6` per solver coordinate.
-The edge residual is a soft anchor. First-order and polychromatic goals
-are still required for the full trial solve.
+The edge residual is a soft anchor.
+
+### Step 3 follow-up: first-order anchors
+
+`FederGoal.EffectiveFocalLength` and `FederGoal.FNumber` use the
+reference-wavelength prescription and the same weighted target-error
+residual as the old paraxial goals. The first-order trace starts with a
+unit-height parallel ray. At each surface it translates by
+`y += t*q/n` and refracts by `q -= (n_after - n_before)*c*y`, where
+`q = n*u` is the reduced slope. EFL is `-n_img/q_final`. For an
+object at infinity, f-number is `-|y_stop|/(2*h_stop*q_final)`,
+where `h_stop` is the fixed height of the axial marginal ray at the
+stop. The Jacobian differentiates both updates and the resulting ratios.
+Conic, higher-order aspheric coefficients and the final image spacing
+have zero first-order sensitivity.
+
+For Trial 3, `h_stop` comes from the starting RayOptics axial paraxial
+ray. The corresponding entrance pupil may change when the design
+changes. The traced image-quality rays keep their original launches.
+This gives the f-number residual a geometry derivative, whereas the old
+optimizer's frozen SetPupil mode holds its working f-number constant.
+The Noctilux baseline agrees with RayOptics within `1e-10 mm` for EFL
+and `6e-9` for f-number. The RayOptics model uses a large finite object
+distance as a proxy for infinity.
+
+The test evaluates the first-order anchors together with edge gaps and
+MTF. Trial 3 starts at `52.898758662 mm` and `f/1.234379939`, with
+targets of `50 mm` and `f/1.2`. The stop is surface 6 and the
+captured marginal height is `12.580155047 mm`. At a perturbed trial,
+the maximum absolute Jacobian error against central differences was
+`1.06e-6` per solver coordinate across all rows. All 32 Feder tests
+passed. Polychromatic image-quality goals are the next step toward the
+full trial solve.
 
 ## Stages 1-4 review
 

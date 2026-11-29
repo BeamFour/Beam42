@@ -241,6 +241,9 @@ public class FederDhProbe {
                         wavelength, to);
                 var atFirst = result.pkg.ray.get(1);
                 var arriving = result.pkg.ray.get(0).d;
+                // RayOptics axes to Feder's: the optical axis is z there and x here, so
+                // Feder x <- RayOptics z, Feder y <- RayOptics y, Feder z <- RayOptics x.
+                // s is the signed distance back along the ray to the launch plane.
                 double s = (-START - atFirst.p.z) / arriving.z;
                 list.add(new Launch(atFirst.p.y + s * arriving.y,
                         atFirst.p.x + s * arriving.x,

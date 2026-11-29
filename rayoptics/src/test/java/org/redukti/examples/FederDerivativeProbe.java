@@ -194,6 +194,9 @@ public class FederDerivativeProbe {
         var result = Trace.trace_safe(model, new Vector2(0.0, pupil), field, wavelength, to);
         var atFirst = result.pkg.ray.get(1);
         var arriving = result.pkg.ray.get(0).d;
+        // RayOptics axes to Feder's: the optical axis is z there and x here, so
+        // Feder x <- RayOptics z, Feder y <- RayOptics y, Feder z <- RayOptics x.
+        // s is the signed distance back along the ray to the launch plane.
         double s = (-START - atFirst.p.z) / arriving.z;
         return new Launch(0.0, atFirst.p.y + s * arriving.y, atFirst.p.x + s * arriving.x,
                 arriving.z, arriving.y, arriving.x);

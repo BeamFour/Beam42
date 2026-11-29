@@ -20,8 +20,15 @@ import java.util.List;
  * the 1957 paper uses, carried as an ordinary surface with {@code c = 0} and
  * {@code nu = 1}. Surfaces 1 to F refract. The last surface is the image plane.
  *
- * <p>Axes are Feder's, with the optical axis along <b>x</b>. The conversion from a
- * ray-optics model, where the axis is z, happens in {@link #fromModel} and nowhere else.
+ * <p>Axes are Feder's, with the optical axis along <b>x</b>, where a ray-optics model has
+ * it along z. {@link #fromModel} does <em>not</em> convert any coordinates, and needs none:
+ * a centred rotationally symmetric surface is described by its curvature, conic,
+ * deformation coefficients, separation and index, none of which names a transverse axis.
+ *
+ * <p>The axes matter only for rays, so the conversion belongs to the launch, where
+ * {@code RayLaunch.fromRayOptics} expresses it: Feder x from ray-optics z, Feder y from
+ * ray-optics y, Feder z from ray-optics x. A system built by hand from {@link FederSurface}
+ * is already in Feder's terms and converts nothing either.
  */
 public final class FederSystem {
 

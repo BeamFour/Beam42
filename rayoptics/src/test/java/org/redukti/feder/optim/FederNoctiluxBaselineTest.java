@@ -20,7 +20,9 @@ import org.redukti.spec.Prescription;
 import org.redukti.spec.RayOpticsModelBuilder;
 import org.redukti.spec.VigType;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -31,6 +33,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class FederNoctiluxBaselineTest {
     private static final String LENS = "Examples/jfotoptix/leica-m-noctilux-50mm-f1.2/"
             + "US003459468_Example01.txt";
+    private static final String HISTORICAL = LENS.replace(".txt", "-trial3.txt");
     private static final double START = 10.0;
     private static final double[] FIELDS = {0, 0.2, 0.4, 0.6, 0.8, 1};
     private static final double[] RMS_TARGETS = {10, 10, 20, 30, 45, 50};
@@ -49,7 +52,10 @@ class FederNoctiluxBaselineTest {
     }
 
     private static Baseline baseline(int rings, int spokes) throws Exception {
-        var prescription = prescription();
+        return baseline(prescription(), rings, spokes);
+    }
+
+    private static Baseline baseline(Prescription prescription, int rings, int spokes) {
         var model = model(prescription);
         assertEquals(0.0, model.optical_spec.defocus().get_focus());
         var analysis = SpotAnalysis.eval(model, new SpotOptions().use_gaussian_quadrature()
@@ -64,12 +70,20 @@ class FederNoctiluxBaselineTest {
     }
 
     private static Prescription prescription() throws Exception {
-        var specs = new OpticalBenchDataImporter.LensSpecifications();
+        return readPrescription(examplePath(LENS));
+    }
+
+    private static Path examplePath(String file) {
         Path root = Path.of(System.getProperty("maven.multiModuleProjectDirectory",
                 System.getProperty("user.dir")));
         if (!root.resolve(LENS).toFile().isFile())
             root = root.resolve("..");
-        specs.parse_file(root.resolve(LENS).toString());
+        return root.resolve(file);
+    }
+
+    private static Prescription readPrescription(Path path) throws Exception {
+        var specs = new OpticalBenchDataImporter.LensSpecifications();
+        specs.parse_file(path.toString());
         return Prescription.build_prescription(specs, true);
     }
 
@@ -80,9 +94,17 @@ class FederNoctiluxBaselineTest {
 
     /** Runs the dense sampling assessment outside the routine test suite. */
     public static void main(String[] args) throws Exception {
+        if (args.length == 2 && args[0].equals("trial3-round-trip")) {
+            var output = Path.of(args[1]);
+            if (Files.exists(output))
+                throw new IllegalArgumentException("Output already exists: " + output);
+            var result = solveTrialThreeWithClearance();
+            validateRoundTrip(result, output);
+            return;
+        }
         if (args.length > 1 || (args.length == 1
                 && !List.of("accepted", "mtf-solve", "trial3-solve", "trial3-clearance").contains(args[0])))
-            throw new IllegalArgumentException("expected no arguments, accepted, mtf-solve, trial3-solve, or trial3-clearance");
+            throw new IllegalArgumentException("expected no arguments, accepted, mtf-solve, trial3-solve, trial3-clearance, or trial3-round-trip <output>");
         if (args.length == 1 && args[0].equals("trial3-clearance")) {
             solveTrialThreeWithClearance();
             return;
@@ -539,7 +561,7 @@ class FederNoctiluxBaselineTest {
         return new FullTrial(new FederOptimizer(poly.bands(), variables, goals, clearances), List.copyOf(goals));
     }
 
-    private static void solveTrialThreeWithClearance() throws Exception {
+    private static FederOptimizer.Result solveTrialThreeWithClearance() throws Exception {
         var coarse = fullTrial(baseline());
         var warm = solveFullTrial(coarse, 6, coarse.optimizer().initialCoordinates(), 1e-5);
         double[] restart = Arrays.stream(warm.coordinates()).map(value -> 0.9 * value).toArray();
@@ -555,6 +577,108 @@ class FederNoctiluxBaselineTest {
                 "clearance replay merit original=%.8f restart=%.8f accepted=%.8f, min edge gap=%.8f mm%n",
                 squaredNorm(start), squaredNorm(backedOff), squaredNorm(accepted),
                 minimumEdgeGap(replay.goals(), accepted));
+        return result;
+    }
+
+    private static void validateRoundTrip(FederOptimizer.Result result, Path output) throws Exception {
+        var original = baseline(48, 96);
+        var copy = prescription();
+        for (int i = 0; i < copy._surfaces.length; i++) {
+            var surface = copy._surfaces[i];
+            var solved = result.system().surfaces[i + 1];
+            if (!surface.is_aperture_stop() && !surface.is_field_stop())
+                surface._radius = solved.c == 0.0 ? 0.0 : 1.0 / solved.c;
+            if (surface.is_aspheric()) {
+                surface._k = solved.k - 1.0;
+                surface._coeffs = new double[surface._coeffs.length];
+                System.arraycopy(solved.a, 0, surface._coeffs, 1, solved.a.length);
+            }
+        }
+        Files.writeString(output, copy.to_opt_bench_str(new StringBuilder()).toString(),
+                StandardOpenOption.CREATE_NEW);
+        var rebuilt = baseline(readPrescription(output), 48, 96);
+
+        var frozen = polyTrial(original, 1e6);
+        var bands = new ArrayList<FederOptimizer.Wavelength>();
+        var wavelengths = original.analysis().spot_results.get(0).trace_results.stream()
+                .map(grid -> grid.wvl)
+                .sorted(java.util.Comparator.comparingDouble(
+                        w -> Math.abs(w - original.model().seq_model.central_wavelength()))).toList();
+        for (int w = 0; w < wavelengths.size(); w++) {
+            var system = FederSystem.fromModel(rebuilt.model(), wavelengths.get(w), START, rebuilt.coefficients());
+            var oldBand = frozen.bands().get(w);
+            for (int i = 0; i < system.surfaces.length; i++) {
+                var expected = result.system().surfaces[i];
+                var actual = system.surfaces[i];
+                assertEquals(expected.c, actual.c, 1e-16, "curvature at " + i);
+                assertEquals(expected.k, actual.k, 1e-16, "conic at " + i);
+                assertArrayEquals(expected.a, actual.a, 0.0, "deformation at " + i);
+                assertEquals(expected.t, actual.t, 0.0, "separation after " + i);
+                assertEquals(oldBand.system().surfaces[i].n, actual.n, 0.0, "index after " + i);
+            }
+            bands.add(new FederOptimizer.Wavelength(system, oldBand.launches()));
+        }
+        var replay = fullTrial(original, 0.05);
+        var expected = replay.optimizer().evaluate(result.coordinates()).residuals();
+        var roundTrip = new FederOptimizer(bands, trialVariables(), replay.goals());
+        var actual = roundTrip.evaluate(roundTrip.initialCoordinates()).residuals();
+        assertArrayEquals(expected, actual, 1e-8);
+        printTrialMetrics("Frozen patent", original, replay,
+                replay.optimizer().evaluate(replay.optimizer().initialCoordinates()).residuals(), false);
+        printTrialMetrics("Frozen Feder round-trip", original, replay, actual, false);
+        var historical = baseline(readPrescription(examplePath(HISTORICAL)), 48, 96);
+        printFreshTrialMetrics("Fresh patent", original, replay);
+        printFreshTrialMetrics("Fresh historical Trial 3", historical, replay);
+        printFreshTrialMetrics("Fresh Feder round-trip", rebuilt, replay);
+    }
+
+    private static void printFreshTrialMetrics(String label, Baseline baseline, FullTrial replay) {
+        double[] residuals = new double[replay.goals().size()];
+        for (int field = 0; field < FIELDS.length; field++) {
+            var spot = baseline.analysis().spot_results.get(field);
+            int row = 5 * field;
+            residuals[row] = 1000 * spot.mean_radius - RMS_TARGETS[field];
+            for (int i = 0; i < 4; i++)
+                residuals[row + i + 1] = directPolyMtf(spot.intercepts, i < 2 ? 10 : 20, i % 2 == 0)
+                        - MTF_TARGETS[i][field] / 100.0;
+        }
+        var system = FederSystem.fromModel(baseline.model(),
+                baseline.model().seq_model.central_wavelength(), START, baseline.coefficients());
+        for (int row = 5 * FIELDS.length + 2; row < residuals.length; row++) {
+            var gap = (FederGoal.EdgeGap) replay.goals().get(row);
+            residuals[row] = (FederGoal.EdgeGap.gapAt(system, gap.surface(), gap.height()) - gap.target())
+                    * Math.sqrt(gap.weight());
+        }
+        printTrialMetrics(label, baseline, replay, residuals, true);
+    }
+
+    private static void printTrialMetrics(String label, Baseline baseline, FullTrial replay,
+                                          double[] residuals, boolean fresh) {
+        var fod = baseline.model().optical_spec.parax_data.fod;
+        int opticalRows = 5 * FIELDS.length;
+        double efl = fresh ? fod.efl : replay.goals().get(opticalRows).target() + residuals[opticalRows];
+        double fno = fresh ? fod.fno : replay.goals().get(opticalRows + 1).target() + residuals[opticalRows + 1];
+        System.out.printf(Locale.ROOT,
+                "%s: spot/MTF target SSE=%.8f EFL=%.8f mm f/%.8f min edge gap=%.8f mm%n",
+                label, squaredNorm(Arrays.copyOf(residuals, opticalRows)), efl, fno,
+                minimumEdgeGap(replay.goals(), residuals));
+        for (int row = opticalRows + 2; row < residuals.length; row++) {
+            var gap = (FederGoal.EdgeGap) replay.goals().get(row);
+            System.out.printf(Locale.ROOT, "gap after surface %d at %.5f mm: %.8f mm%n",
+                    gap.surface(), gap.height(), gap.target() + residuals[row] / Math.sqrt(gap.weight()));
+        }
+        for (int field = 0; field < FIELDS.length; field++) {
+            int row = field * 5;
+            double rms = RMS_TARGETS[field] + residuals[row];
+            double[] mtf = new double[4];
+            for (int i = 0; i < mtf.length; i++)
+                mtf[i] = MTF_TARGETS[i][field] / 100.0 + residuals[row + i + 1];
+            System.out.printf(Locale.ROOT, "field %.1f RMS %.6f um MTF %s",
+                    FIELDS[field], rms, Arrays.toString(mtf));
+            var counts = baseline.analysis().spot_results.get(field).trace_results.stream()
+                    .map(grid -> grid.grid.stream().filter(item -> item.valid).count()).toList();
+            System.out.println(" transmitted " + counts);
+        }
     }
 
     private static void solveFullTrialThree() throws Exception {

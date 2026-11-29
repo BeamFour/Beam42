@@ -1651,6 +1651,52 @@ Feder tests passed, including a gap with positive endpoint clearance
 and an overlap at an interior radius. Use the guarded result for the
 prescription round-trip and fresh RayOptics evaluation in step 5.
 
+### Step 5: prescription round-trip and fresh RayOptics trace
+
+Run `FederNoctiluxBaselineTest trial3-round-trip <output>` from the
+repository root with the test classpath. It repeats the guarded solve,
+writes the [Feder prescription](../Examples/jfotoptix/leica-m-noctilux-50mm-f1.2/US003459468_Example01-feder-trial3.txt)
+to a new file, and reloads it through the OpticalBench importer. The
+rebuilt Feder geometry and refractive indices agree across all three
+wavelengths, and the 42 frozen-launch residuals agree within `1e-8`.
+The minimum edge gap is `0.05002 mm` after surface 8, at a radius of
+`18.46 mm`.
+
+The fresh evaluation rebuilds each model with SetPupil vignetting and
+chief-ray aiming, then traces a 48x96 Gaussian grid per field and wavelength
+with aperture checks enabled. All three prescriptions use the same
+equal-weight d/F/C bands for this comparison. The historical baseline
+is the [accepted Trial 3 prescription](../Examples/jfotoptix/leica-m-noctilux-50mm-f1.2/US003459468_Example01-trial3.txt).
+The target SSE below contains only the six RMS residuals in micrometres
+and the 24 geometric MTF residuals as fractions.
+
+| Evaluation | Spot/MTF target SSE | RMS range, µm | EFL, mm | f-number | Minimum edge gap, mm |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Frozen patent | 475855.08 | 268.08–367.27 | 52.89876 | 1.23438 | 1.52059 |
+| Frozen Feder round-trip | 76.30 | 8.73–56.69 | 51.00021 | 1.20849 | 0.05002 |
+| Fresh patent | 475855.08 | 268.08–367.27 | 52.89876 | 1.23438 | 1.52059 |
+| Fresh historical Trial 3 | 2450.22 | 21.76–94.29 | 52.83076 | 1.23880 | 1.60190 |
+| Fresh Feder round-trip | 184.74 | 7.25–60.86 | 51.00021 | 1.23729 | 0.05002 |
+
+| Field | Historical RMS, µm | Feder RMS, µm | Historical MTF | Feder MTF | Historical transmitted | Feder transmitted |
+| --- | ---: | ---: | --- | --- | --- | --- |
+| 0.0 | 23.19 | 7.25 | .634/.634/.378/.378 | .951/.951/.831/.831 | 4608/4608/4416 | 4608/4608/4416 |
+| 0.2 | 21.76 | 12.03 | .627/.698/.396/.402 | .880/.862/.645/.590 | 4514/4602/4450 | 4516/4598/4458 |
+| 0.4 | 30.82 | 21.43 | .575/.529/.310/.231 | .552/.716/.013/.383 | 4474/4543/4429 | 4474/4541/4436 |
+| 0.6 | 32.43 | 30.78 | .490/.462/.148/.254 | .075/.632/.182/.123 | 4576/4590/4556 | 4538/4554/4520 |
+| 0.8 | 52.24 | 37.89 | .439/.437/.082/.249 | .144/.411/.026/.015 | 4252/4214/4256 | 4390/4352/4394 |
+| 1.0 | 94.29 | 60.86 | .370/.116/.245/.049 | .393/.222/.166/.121 | 4064/3917/4128 | 4146/4020/4194 |
+
+MTF columns are sagittal and tangential at 10 cycles/mm, then sagittal
+and tangential at 20 cycles/mm. Counts are in d/F/C order, out of 4608
+samples per band. The probe prints all per-gap and per-field values.
+
+The fresh Feder result reduces RMS at all six fields relative to the historical
+Trial 3 result. Sagittal MTF at field 0.6 drops from 0.490 to 0.075 at
+10 cycles/mm. Fresh aiming and pupil setup increase the Feder target SSE
+from 76.30 to 184.74. The fixed stop-height f-number anchor used in the
+solve reports f/1.20849, while the rebuilt RayOptics model reports f/1.23729.
+
 ## Stages 1-4 review
 
 **Recorded** 2026-11-29 01:57 UTC (Europe/London)

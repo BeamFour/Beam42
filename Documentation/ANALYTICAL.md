@@ -1477,6 +1477,34 @@ agreement to `1e-4` waves. Its miss distance is `0.0090 mm`, and its measured
 difference is `0.00136` waves. The correction depends on `q`, `R`, and the
 conversion to waves.
 
+### Wide-angle check (14 mm example)
+
+`FederOpdComparisonProbe` was run on US 2026/0235852 Example 1, the 14.42 mm
+f/1.45 prescription with a 104.8-degree full field. The comparison used its
+infinity configuration at 587.5618 nm, the nominal image plane, and eleven
+meridional pupil samples per field. Vignetting remapping was disabled for both
+runs. The second run enabled physical aperture checks in RayOptics.
+
+| Normalized field | Sphere radius, mm | Max absolute raw difference, waves | Max absolute corrected residual, waves | Samples passing apertures |
+| --- | ---: | ---: | ---: | ---: |
+| 0 | 99.3985 | 0.00018 | 2.10e-6 | 11/11 |
+| 0.500 | 97.6150 | 0.15459 | 1.34e-5 | 10/11 |
+| 0.707 | 95.6496 | 0.78771 | 1.78e-5 | 9/11 |
+| 0.850 | 93.8128 | 3.40209 | 2.06e-5 | 9/11 |
+| 1.000 | 91.5698 | 36.16780 | 2.33e-5 | 7/11 |
+
+The maxima use all 55 samples with aperture checks off. At full field and
+pupil `+1.000`, Feder's `H` is 161.39085 waves and RayOptics OPD is 125.22305
+waves. The exact correction is 36.16778 waves. That ray is clipped with
+aperture checks on. The largest raw difference among the 46 transmitted
+samples is 0.00166 waves at full field and pupil `-0.850`. The largest
+corrected residual among those samples is 2.06e-5 waves.
+
+The finite-sphere correction explains the large edge-of-pupil differences on
+this wide-angle design as well as on the 58 mm example. This comparison
+covers OPD values along the meridional pupil cut. Paired OPD derivatives,
+skew rays, and other wavelengths remain outside this check.
+
 ### What this gives the contrast goals
 
 For `q < R^2`, differentiating the exact correction with respect to a construction

@@ -27,6 +27,8 @@ import java.util.List;
  * for is seeing <em>how</em> they differ — whether the shapes agree and the two are related
  * by something simple, which bears directly on whether a goal expressed in one could be
  * differentiated through the other.
+ *
+ * <p>Optional arguments are the prescription path and whether to check apertures.
  */
 public class FederOpdComparisonProbe {
 
@@ -47,24 +49,26 @@ public class FederOpdComparisonProbe {
 
     public static void main(String[] args) throws Exception {
         var specs = new OpticalBenchDataImporter.LensSpecifications();
-        specs.parse_file(lens());
+        String prescriptionPath = args.length == 0 ? lens() : args[0];
+        boolean checkApertures = args.length > 1 && Boolean.parseBoolean(args[1]);
+        specs.parse_file(prescriptionPath);
         Prescription prescription = Prescription.build_prescription(specs, true);
-        double[] fields = {0.0, 0.707, 1.0};
+        double[] fields = {0.0, 0.5, 0.707, 0.85, 1.0};
         OpticalModel model = new RayOpticsModelBuilder(prescription)
                 .build_optical_model(true, fields, false, VigType.SetPupil, true, 0);
         double wavelength = model.seq_model.central_wavelength();
         double lambda = model.nm_to_sys_units(wavelength);
-        double focus = model.optical_spec.defocus().get_focus();
+        double focus = 0.0; // Both calculations use the traced image plane.
 
         FederSystem system = FederSystem.fromModel(model, wavelength, START,
                 coefficients(prescription, model));
 
-        System.out.printf("Nikkor Z 58mm f/0.95, %.4f nm, waves of %.6g mm%n",
-                wavelength, lambda);
+        System.out.printf("%s, %.4f nm, waves of %.6g mm, aperture checks %s%n",
+                prescriptionPath, wavelength, lambda, checkApertures ? "on" : "off");
         System.out.println("H is on an infinite reference sphere, ours on a finite one.\n");
 
         var to = new TraceOptions();
-        to.check_apertures = false;
+        to.check_apertures = checkApertures;
         to.apply_vignetting = false;
         to.pupil_type = PupilType.REL_PUPIL;
 
@@ -79,15 +83,20 @@ public class FederOpdComparisonProbe {
             System.out.printf("field %.3f, reference sphere R = %.4f mm%n",
                     field.y, sphereRadius);
             System.out.println("   pupil        H (waves)     ours (waves)    "
-                    + "H - ours      N'h^2/2R    ratio      h (mm)");
+                    + "H - ours      correction    residual     h (mm)");
 
             // Lane 0 is the chief ray, as H requires.
             FederRays rays = new FederRays(PUPILS.length + 1);
             Double[] ourOpd = new Double[PUPILS.length];
+            boolean[] launched = new boolean[PUPILS.length];
             if (!place(model, field, wavelength, to, 0.0, rays, 0))
                 continue;
             for (int i = 0; i < PUPILS.length; i++) {
-                place(model, field, wavelength, to, PUPILS[i], rays, i + 1);
+                launched[i] = place(model, field, wavelength, to, PUPILS[i], rays, i + 1);
+                if (!launched[i]) {
+                    rays.invalidate(i + 1);
+                    continue;
+                }
                 var result = Trace.trace_safe(model, new Vector2(0.0, PUPILS[i]), field,
                         wavelength, to);
                 ourOpd[i] = result.pkg == null ? null
@@ -101,34 +110,34 @@ public class FederOpdComparisonProbe {
             double n = FederWaveAberration.imageIndex(system);
 
             for (int i = 0; i < PUPILS.length; i++) {
+                if (!launched[i]) {
+                    System.out.printf("  %6.3f   RayOptics launch unavailable%n", PUPILS[i]);
+                    continue;
+                }
                 if (!rays.valid[i + 1]) {
                     System.out.printf("  %6.3f   Feder ray failed%n", PUPILS[i]);
                     continue;
                 }
-                double h = FederWaveAberration.h(principal,
-                        FederWaveAberration.atImage(rays, system, records, i + 1,
-                                starts[i + 1]), n) / lambda;
+                var atImage = FederWaveAberration.atImage(rays, system, records, i + 1,
+                        starts[i + 1]);
+                double h = FederWaveAberration.h(principal, atImage, n) / lambda;
                 if (ourOpd[i] == null) {
                     System.out.printf("  %6.3f   %12.5f   our OPD unavailable%n",
                             PUPILS[i], h);
                     continue;
                 }
                 double ours = ourOpd[i];
-                // The finite sphere of radius R crosses the ray sqrt(R^2 - d^2) from the
-                // foot of the perpendicular rather than R, where d is the ray's closest
-                // approach to the image point. So the two measures should differ by
-                // N'*d^2/(2R), to leading order, and by nothing else.
                 var image = records.get(system.surfaces.length - 1);
                 double dy = image.y[i + 1] - image.y[0];
                 double dz = image.z[i + 1] - image.z[0];
                 double along = dy * image.dy[i + 1] + dz * image.dz[i + 1];
                 double miss = Math.sqrt(Math.max(0.0, dy * dy + dz * dz - along * along));
-                double predicted = n * miss * miss / (2.0 * sphereRadius) / lambda;
+                double predicted = FederWaveAberration.finiteSphereCorrection(
+                        principal, atImage, n, sphereRadius) / lambda;
                 double observed = h - ours;
-                System.out.printf("  %6.3f   %12.5f   %12.5f   %12.5f   %10.5f   %8s   %8.4f%n",
+                System.out.printf("  %6.3f   %12.5f   %12.5f   %12.5f   %12.5f   %+10.3e   %8.4f%n",
                         PUPILS[i], h, ours, observed, predicted,
-                        Math.abs(predicted) > 1.0e-4
-                                ? String.format("%.4f", observed / predicted) : "-",
+                        observed - predicted,
                         miss);
             }
             System.out.println();

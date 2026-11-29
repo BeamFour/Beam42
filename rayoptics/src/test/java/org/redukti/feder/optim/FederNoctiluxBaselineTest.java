@@ -6,15 +6,21 @@ package org.redukti.feder.optim;
 import org.junit.jupiter.api.Test;
 import org.redukti.analysis.SpotAnalysis;
 import org.redukti.analysis.SpotOptions;
+import org.redukti.analysis.SpotAnalysisResult;
+import org.redukti.analysis.SpotIntercepts;
+import org.redukti.feder.FederPerturbation;
 import org.redukti.feder.FederRays;
 import org.redukti.feder.FederSystem;
 import org.redukti.importers.obench.OpticalBenchDataImporter;
+import org.redukti.rayoptics.optical.OpticalModel;
 import org.redukti.spec.Prescription;
 import org.redukti.spec.RayOpticsModelBuilder;
 import org.redukti.spec.VigType;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -31,8 +37,11 @@ class FederNoctiluxBaselineTest {
             {52, 40, 40, 40, 45, 25}, {52, 30, 25, 10, 34, 20}
     };
 
-    @Test
-    void captureTrialThreeBaseline() throws Exception {
+    private record Baseline(OpticalModel model, Prescription prescription,
+                            SpotAnalysisResult analysis, double[][] coefficients) {
+    }
+
+    private static Baseline baseline() throws Exception {
         var specs = new OpticalBenchDataImporter.LensSpecifications();
         Path root = Path.of(System.getProperty("maven.multiModuleProjectDirectory",
                 System.getProperty("user.dir")));
@@ -45,18 +54,27 @@ class FederNoctiluxBaselineTest {
         assertEquals(0.0, model.optical_spec.defocus().get_focus());
         var analysis = SpotAnalysis.eval(model, new SpotOptions().use_gaussian_quadrature()
                 .num_rings(6).num_spokes(12).append_failed_rays(true).check_apertures(true));
-        var mtf = analysis.computeMTFs(new int[]{10, 20});
-        var fod = model.optical_spec.parax_data.fod;
-        System.out.printf(Locale.ROOT, "wavelengths=%s weights=%s pupil=%s EFL=%.9f f/#=%.9f%n",
-                Arrays.toString(prescription._wvls), Arrays.toString(prescription._wts),
-                model.optical_spec.pupil.value, fod.efl, fod.fno);
-
         double[][] coefficients = new double[model.seq_model.get_num_surfaces()][];
         for (int i = 0; i < prescription._surface_list.size(); i++) {
             var surface = prescription._surface_list.get(i);
             if (surface.is_aspheric())
                 coefficients[i + 1] = surface.get_aspheric_coeffs();
         }
+        return new Baseline(model, prescription, analysis, coefficients);
+    }
+
+    @Test
+    void captureTrialThreeBaseline() throws Exception {
+        var baseline = baseline();
+        var model = baseline.model();
+        var prescription = baseline.prescription();
+        var analysis = baseline.analysis();
+        var mtf = analysis.computeMTFs(new int[]{10, 20});
+        var fod = model.optical_spec.parax_data.fod;
+        System.out.printf(Locale.ROOT, "wavelengths=%s weights=%s pupil=%s EFL=%.9f f/#=%.9f%n",
+                Arrays.toString(prescription._wvls), Arrays.toString(prescription._wts),
+                model.optical_spec.pupil.value, fod.efl, fod.fno);
+
         double maxError = 0.0;
         for (int field = 0; field < FIELDS.length; field++) {
             var spot = analysis.spot_results.get(field);
@@ -74,7 +92,7 @@ class FederNoctiluxBaselineTest {
                     assertTrue(samples.get(i).weight > 0.0);
                     launches.get(i).place(rays, i);
                 }
-                FederSystem.fromModel(model, grid.wvl, START, coefficients).trace(rays);
+                FederSystem.fromModel(model, grid.wvl, START, baseline.coefficients()).trace(rays);
                 assertEquals(rays.size, rays.validCount());
                 for (int i = 0; i < rays.size; i++) {
                     var segments = samples.get(i).ray_pkg.ray;
@@ -98,5 +116,91 @@ class FederNoctiluxBaselineTest {
                     Arrays.toString(mtfResiduals));
         }
         System.out.printf(Locale.ROOT, "max intercept error=%.6g mm%n", maxError);
+    }
+
+    @Test
+    void solveTrialThreeMonochromaticSpotGoals() throws Exception {
+        var baseline = baseline();
+        var model = baseline.model();
+        double wavelength = model.seq_model.central_wavelength();
+        double micrometre = model.nm_to_sys_units(1000.0);
+        var launches = new ArrayList<RayLaunch>();
+        var goals = new ArrayList<FederGoal>();
+        double[] rayOpticsRms = new double[FIELDS.length];
+        for (int field = 0; field < FIELDS.length; field++) {
+            var grid = baseline.analysis().spot_results.get(field).trace_results.stream()
+                    .filter(candidate -> candidate.wvl == wavelength).findFirst().orElseThrow();
+            var samples = new ArrayList<FederGoal.SpotSample>();
+            for (var item : grid.grid) {
+                if (!item.valid) continue;
+                samples.add(new FederGoal.SpotSample(launches.size(), item.weight));
+                launches.add(RayLaunch.fromRayOptics(item.ray_pkg, START));
+            }
+            goals.add(new FederGoal.SpotRms(samples, RMS_TARGETS[field] * micrometre, 1));
+            var intercepts = new SpotIntercepts(grid);
+            var centroid = intercepts.compute_centroid();
+            double sum = 0.0, weight = 0.0;
+            for (int i = 0; i < intercepts.valid.length; i++) {
+                if (!intercepts.valid[i]) continue;
+                double x = intercepts.x[i] - centroid.x;
+                double y = intercepts.y[i] - centroid.y;
+                sum += intercepts.weights[i] * (x * x + y * y);
+                weight += intercepts.weights[i];
+            }
+            rayOpticsRms[field] = Math.sqrt(sum / weight);
+        }
+
+        var system = FederSystem.fromModel(model, wavelength, START, baseline.coefficients());
+        var variables = List.of(
+                new FederVariable(new FederPerturbation.Curvature(1), 1e-3),
+                new FederVariable(new FederPerturbation.Curvature(11), 1e-3),
+                new FederVariable(new FederPerturbation.Deformation(1, 2), 1e-6),
+                new FederVariable(new FederPerturbation.Deformation(11, 2), 1e-6));
+        var optimizer = new FederOptimizer(system, launches, variables, goals);
+        double[] start = optimizer.initialCoordinates();
+        var initial = optimizer.evaluate(start);
+        for (int i = 0; i < FIELDS.length; i++)
+            assertEquals(rayOpticsRms[i], initial.residuals()[i] + RMS_TARGETS[i] * micrometre,
+                    1e-10, "baseline RMS at field " + FIELDS[i]);
+
+        double initialError = checkJacobian(optimizer, start);
+        var result = optimizer.solve(1e-8);
+        assertTrue(result.status() >= 1 && result.status() <= 4, "MINPACK status " + result.status());
+        double finalError = checkJacobian(optimizer, result.coordinates());
+        assertTrue(squaredNorm(result.residuals()) < 0.25 * squaredNorm(initial.residuals()));
+        System.out.printf(Locale.ROOT, "rays=%d status=%d coordinates=%s Jacobian errors=%g / %g merit=%g / %g%n",
+                launches.size(), result.status(), Arrays.toString(result.coordinates()),
+                initialError, finalError, squaredNorm(initial.residuals()),
+                squaredNorm(result.residuals()));
+        for (int field = 0; field < FIELDS.length; field++)
+            System.out.printf(Locale.ROOT, "field=%.1f RMS um %.5f -> %.5f%n", FIELDS[field],
+                    rayOpticsRms[field] / micrometre,
+                    result.residuals()[field] / micrometre + RMS_TARGETS[field]);
+    }
+
+    private static double checkJacobian(FederOptimizer optimizer, double[] coordinates) {
+        var evaluation = optimizer.evaluate(coordinates);
+        int rows = evaluation.residuals().length;
+        double step = 1e-6;
+        double maxError = 0.0;
+        for (int column = 0; column < coordinates.length; column++) {
+            double[] plus = coordinates.clone(), minus = coordinates.clone();
+            plus[column] += step;
+            minus[column] -= step;
+            double[] fPlus = optimizer.evaluate(plus).residuals();
+            double[] fMinus = optimizer.evaluate(minus).residuals();
+            for (int row = 0; row < rows; row++) {
+                double finiteDifference = (fPlus[row] - fMinus[row]) / (2 * step);
+                double analytic = evaluation.jacobian()[row + column * rows];
+                assertEquals(finiteDifference, analytic, 2e-8,
+                        "Jacobian row " + row + ", column " + column);
+                maxError = Math.max(maxError, Math.abs(finiteDifference - analytic));
+            }
+        }
+        return maxError;
+    }
+
+    private static double squaredNorm(double[] values) {
+        return Arrays.stream(values).map(value -> value * value).sum();
     }
 }

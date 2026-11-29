@@ -1325,6 +1325,34 @@ checks remove samples at fields 0.8 and 1.0. Use those captured subsets
 when comparing fixed-launch runs. Step 2 starts with the 587.5618 nm
 launches and compares monochromatic RMS on those same rays.
 
+### Step 2 results: monochromatic spot RMS solve
+
+The test uses 422 fixed launches at 587.5618 nm and six unit-weight RMS
+targets. It varies curvature and `A(2)` on Feder surfaces 1 and 11,
+with scales of `1e-3 mm^-1` and `1e-6 mm^-3` per solver coordinate.
+The image plane stays fixed. Starting RMS agrees with RayOptics within
+`1e-10 mm` on the same weighted samples and centroid convention.
+
+| Field | Target, µm | Starting RMS, µm | Accepted RMS, µm |
+| --- | ---: | ---: | ---: |
+| 0.0 | 10 | 270.17 | 19.84 |
+| 0.2 | 10 | 275.45 | 18.86 |
+| 0.4 | 20 | 278.61 | 30.60 |
+| 0.6 | 30 | 296.54 | 30.10 |
+| 0.8 | 45 | 369.28 | 54.18 |
+| 1.0 | 50 | 369.78 | 89.44 |
+
+MINPACK returned status 1. The sum of squared residuals fell from
+`0.483487` to `0.00192725 mm²`. With central differences at a step of
+`1e-6` in solver coordinates, the maximum absolute error across the
+24 Jacobian entries was `2.81e-9` at the start and `7.10e-9` at the
+accepted point, in mm per solver coordinate. A step of `1e-5` exceeded
+the test tolerance at the accepted point.
+
+The accepted RMS is lower at all six fields and remains above the targets.
+These figures describe the fixed-launch, spot-only solve. Fresh aiming,
+aperture transmission and the full trial merit are checked in later steps.
+
 ## Stages 1-4 review
 
 **Recorded** 2026-11-29 01:57 UTC (Europe/London)

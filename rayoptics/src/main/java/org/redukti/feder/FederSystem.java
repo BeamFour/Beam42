@@ -80,7 +80,10 @@ public final class FederSystem {
      * @param coefficients deformation coefficients per model surface, indexed as
      *        {@code EvenPolynomial} holds them — {@code coefs[i]} against
      *        {@code r^(2(i+1))}. Needed because that array is not reachable from outside
-     *        its own package; pass null for a wholly spherical system.
+     *        its own package. Required for every {@code EvenPolynomial} surface: null is
+     *        accepted only where the profile is spherical, since defaulting to no
+     *        deformation would silently describe a different lens. The converted shape of
+     *        every surface is checked against the model's own profile.
      * @throws IllegalArgumentException for a profile Feder's equations do not cover, or for
      *         an {@code r^2} deformation term
      */
@@ -102,16 +105,58 @@ public final class FederSystem {
 
             double[] coefs = coefficients != null && i < coefficients.length
                     ? coefficients[i] : null;
-            result.add(surfaceOf(profile, coefs, thickness, n, i));
+            FederSurface surface = surfaceOf(profile, coefs, thickness, n, i);
+            verifySag(profile, surface, path.get(i).ifc.max_aperture, i);
+            result.add(surface);
         }
         return new FederSystem(result.toArray(new FederSurface[0]));
     }
 
+    /** Agreement required between the two sag expressions, relative to the surface sag. */
+    private static final double SAG_TOLERANCE = 1.0e-9;
+
+    /**
+     * Checks that the converted surface has the shape the model's profile does, by
+     * comparing the two sag expressions across the aperture.
+     *
+     * <p>This is the guard that matters for the conversion. Every way of getting it wrong
+     * produces a system that traces perfectly and differentiates correctly while describing
+     * a different lens: a missing or short coefficient array, one indexed from the wrong
+     * end, the conic constant passed where Feder's {@code K} is wanted. None of those can
+     * be caught by comparing a trace against itself, and every finite-difference check in
+     * this package would still pass. Comparing the shape against the model is the only
+     * test that sees them.
+     */
+    private static void verifySag(SurfaceProfile profile, FederSurface surface,
+                                  double maxAperture, int which) {
+        double limit = maxAperture;
+        if (surface.c != 0.0 && surface.k > 0.0)
+            limit = Math.min(limit, 0.999 / (Math.abs(surface.c) * Math.sqrt(surface.k)));
+        for (double fraction : new double[]{0.25, 0.5, 0.75, 1.0}) {
+            double r = fraction * limit;
+            double expected = profile.sag(r, 0.0);
+            double actual = surface.sag(r * r);
+            double tolerance = SAG_TOLERANCE * Math.max(1.0, Math.abs(expected));
+            if (!(Math.abs(actual - expected) <= tolerance))
+                throw new IllegalArgumentException(String.format(
+                        "surface %d does not convert: sag at r = %.6f is %.12g here and "
+                        + "%.12g in the model. A deformation coefficient is missing or "
+                        + "misindexed, or the conic convention is wrong.",
+                        which, r, actual, expected));
+        }
+    }
+
     private static FederSurface surfaceOf(SurfaceProfile profile, double[] coefs,
                                           double thickness, double n, int which) {
-        if (profile instanceof EvenPolynomial polynomial)
+        if (profile instanceof EvenPolynomial polynomial) {
+            if (coefs == null)
+                throw new IllegalArgumentException("surface " + which + " has an "
+                        + "EvenPolynomial profile but no coefficients were supplied; pass "
+                        + "an array, all zeros if the surface is really a plain conic. "
+                        + "Defaulting to none would silently trace a different lens.");
             return FederSurface.ofConicConstant(polynomial.cv, polynomial.cc, coefs,
                     thickness, n);
+        }
         // Spherical covers the plane surfaces a stop and an image plane use.
         if (profile instanceof Spherical)
             return FederSurface.sphere(profile.cv, thickness, n);

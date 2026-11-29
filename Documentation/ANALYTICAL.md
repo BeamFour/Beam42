@@ -618,6 +618,19 @@ Also not reproduced, and not needed: the 1957 merit-function performance numbers
 third-order coefficient apparatus, and 1968 §§II–III in their unreduced form, which are the
 derivations behind Tables I and II.
 
+### Where Eq. (47) does not reach
+
+Eq. (47) is stated "with the first index equal to unity". Two consequences, both handled
+rather than assumed away:
+
+- The launch term is a geometric distance and must be weighted by the index of the space it
+  crosses. `opticalPath` does that explicitly; in air the factor is one and the two
+  readings coincide, which is why it went unnoticed.
+- `dPi/dN = L` of Eq. (6.13) is then incomplete for the **launch space only**, since the
+  path from the incoming wavefront is weighted by that same index and so carries a `p0'`
+  term the expression omits. `FederPathDerivatives.wrtIndex` rejects surface 0 rather than
+  returning the shorter answer. Every other space is unaffected.
+
 ## Where Feder and Beam42 differ
 
 These are not defects on either side; they are places where the two will not agree
@@ -782,7 +795,8 @@ six tests, all passing:
 | --- | --- |
 | Plane surfaces in one medium give `H = 0`, at every field | A plane wavefront stays plane and the infinite-radius reference sphere *is* that plane. Not trivially zero in the arithmetic: the paths to a flat focal plane differ between rays by exactly what the image-plane term of Eq. (6.10) removes. |
 | A plane-parallel plate in collimated light gives `H = 0` | The same, with an index change, so the path sum is exercised. |
-| `H` is unchanged when the launch plane moves | Moving it back by `s` changes every path by `s*X0`, common to a field, so `H` must not notice. This is the test of the `p0'` term; without it the path is measured from a plane rather than a wavefront and the invariance fails. |
+| `H` is unchanged when the launch plane moves | Moving it back by `s` adds `s/X0` to the *geometric* segment and changes the launch term by `-N0*(s/X0)*(1 - X0^2)`; the net *optical* shift is `N0*s*X0`, common to the rays of one field, so `H` must not notice. This is the test of the `p0'` term: without it the path is measured from a plane rather than a wavefront and the invariance fails. |
+| Plane surfaces in a medium of index 1.5 give `H = 0` | Eq. (47) is stated for a unit first index, so its launch term is geometric and must be weighted like any other segment. Unweighted it gave `H = 0.05` mm where zero is required. |
 | On axis, `H` is even in the pupil height | Nothing enforces it: paths, intercepts and the image-plane term are all signed and per ray. |
 | `H = 0` for the principal ray against itself | By construction. |
 | The Par ray reaches the axis near the focal plane | Sanity on the focus rule. |
@@ -1220,3 +1234,32 @@ difference to resolve.
 
 The review covers the forward perturbation recursion. Cumulative matrices and end-to-end
 validation of `dH/dp`, including refocusing, are outside the verified scope.
+
+### Response to the stages 1-4 review
+
+All three findings were reproduced and fixed. Each was a case where the trace and every
+derivative of it stay self-consistent while the result is wrong, which is why none of the
+existing comparisons could see them.
+
+1. **The adapter could drop aspheric deformation.** `fromModel` now rejects an
+   `EvenPolynomial` surface for which no coefficient array was supplied, and — the part that
+   matters more — it checks the converted shape against the model's own profile at four
+   radii across the aperture. That catches the whole class: a missing array, a short one,
+   one indexed from the wrong end, the conic constant passed where `K` is wanted. Verified
+   on the primary test case, and `FederGuardsTest` asserts both that a correct conversion
+   agrees and that dropping the deformation is detectable, so the guard cannot be vacuous.
+2. **A failed ray yielded finite-looking data.** `atImage` and `propagate` now throw rather
+   than returning the contents of a failed lane or the NaNs the matrices make of it. The
+   contract is that callers test `FederRays.valid` first. A Jacobian row built from a
+   failed ray is worse than an exception.
+3. **The launch term assumed a unit object-space index.** Confirmed exactly as reported: a
+   plane-surface system in a medium of index 1.5 gave `H = 0.05` mm where a plane wavefront
+   requires zero. `opticalPath` now weights the launch term by the object-space index, and
+   there is a test for it. The related gap in `dPi/dN` for the launch space is rejected
+   rather than answered; see *Where Eq. (47) does not reach*.
+
+The review's correction to the launch-plane explanation is taken: the geometric segment
+changes by `s/X0` and the net optical shift is `N0*s*X0`. The stage 2 table says so now.
+
+Tests went from 12 to 18. The scope note stands: cumulative matrices and end-to-end
+`dH/dp` including refocusing remain unverified, and are the next two stages.

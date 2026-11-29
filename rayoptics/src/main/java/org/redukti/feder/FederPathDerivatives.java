@@ -103,6 +103,11 @@ public final class FederPathDerivatives {
      * the geometric length the ray travels in it.
      */
     public static double wrtIndex(List<FederTrace.Surface> records, int surface, int ray) {
+        if (surface == 0)
+            throw new IllegalArgumentException("the index of the launch space is not "
+                    + "covered by Eq. (6.13): the path from the incoming wavefront is "
+                    + "weighted by it too, so the derivative carries a p0' term this "
+                    + "expression omits");
         return records.get(surface + 1).length[ray];
     }
 }

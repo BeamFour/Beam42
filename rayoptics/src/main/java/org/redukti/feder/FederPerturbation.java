@@ -203,9 +203,15 @@ public final class FederPerturbation {
      * and one for a separation.
      *
      * @return {@code (D_p y, D_p z, D_p Y, D_p Z)} at the last surface
+     * @throws IllegalStateException if the ray failed, in which case the records hold
+     *         zeros past the failure and the matrices divide by them. Returning the NaNs
+     *         that result would put them straight into a Jacobian row.
      */
     public static double[] propagate(FederSystem system, List<FederTrace.Surface> records,
                                      int ray, Parameter p) {
+        if (!valid(records, ray))
+            throw new IllegalStateException("ray " + ray + " failed to trace; check "
+                    + "FederRays.valid before propagating a perturbation");
         double[] v = new double[4];
         for (int i = 1; i < system.surfaces.length; i++) {
             transfer(system, records, i, ray).apply(v);
@@ -277,6 +283,17 @@ public final class FederPerturbation {
         double bp = slopeSensitivity(system.surfaces[k], at, ray, p);
         v[2] -= vFactor * at.y[ray] * bp;
         v[3] -= vFactor * at.z[ray] * bp;
+    }
+
+    /**
+     * A failed ray leaves its incidence cosine at zero past the failure, which the
+     * matrices divide by. Checked once rather than per surface.
+     */
+    private static boolean valid(List<FederTrace.Surface> records, int ray) {
+        for (int i = 1; i < records.size(); i++)
+            if (records.get(i).xi[ray] == 0.0)
+                return false;
+        return true;
     }
 
     /** Table II's {@code b_i} and {@code d_i}, the index terms. */

@@ -55,10 +55,15 @@ public final class FederWaveAberration {
      *
      * <p>Records are indexed by surface, so the length held by surface {@code k} was
      * travelled in the space following surface {@code k - 1}, whose index applies to it.
+     *
+     * <p>Eq. (47) is stated "with the first index equal to unity", so the launch term it
+     * adds is geometric. It is a distance along the ray like any other and is weighted by
+     * the index of the space it crosses, which this does explicitly; in air the factor is
+     * one and the two readings coincide.
      */
     public static double opticalPath(FederSystem system, List<FederTrace.Surface> records,
                                      int i, double startTerm) {
-        double sigma = startTerm;
+        double sigma = system.surfaces[0].n * startTerm;
         for (int k = 1; k < records.size(); k++)
             sigma += system.surfaces[k - 1].n * records.get(k).length[i];
         return sigma;
@@ -71,10 +76,21 @@ public final class FederWaveAberration {
     public record AtImage(double y, double z, double dy, double dz, double sigma) {
     }
 
-    /** Collects {@link AtImage} for one ray from a completed trace. */
+    /**
+     * Collects {@link AtImage} for one ray from a completed trace.
+     *
+     * @throws IllegalStateException if the ray failed. The arrays of a failed lane hold
+     *         whatever the trace left there, which is finite and meaningless: its position
+     *         is wherever it stopped and its path sum is short by every segment it never
+     *         travelled. Callers check {@link FederRays#valid} first; a thrown exception is
+     *         better than a plausible number entering a merit function.
+     */
     public static AtImage atImage(FederRays rays, FederSystem system,
                                   List<FederTrace.Surface> records, int i,
                                   double startTerm) {
+        if (!rays.valid[i])
+            throw new IllegalStateException("ray " + i + " failed to trace; check "
+                    + "FederRays.valid before collecting image data");
         return new AtImage(rays.y[i], rays.z[i], rays.dy[i], rays.dz[i],
                 opticalPath(system, records, i, startTerm));
     }

@@ -157,6 +157,24 @@ public class FederWaveAberrationTest {
                 "expected a measurable aberration at the edge");
     }
 
+    /**
+     * The same, immersed in a medium of index 1.5. Feder's Eq. (47) states the path with
+     * the first index equal to unity, so the launch term it adds is geometric; in any other
+     * medium that term has to be weighted by the index like every other segment.
+     */
+    @Test
+    public void planeSurfacesInADenseMediumCannotAberrateEither() {
+        FederSystem system = new FederSystem(new FederSurface[]{
+                FederSurface.sphere(0.0, 10.0, 1.5),      // start plane, in glass
+                FederSurface.sphere(0.0, 20.0, 1.5),
+                FederSurface.sphere(0.0, 0.0, 1.5)});     // focal plane
+        for (double tilt : new double[]{0.0, 0.05, 0.2, 0.35}) {
+            double[] h = wavefrontAberrations(system, collimated(tilt, 10.0));
+            for (int i = 0; i < h.length; i++)
+                assertEquals(0.0, h[i], TOLERANCE, "tilt " + tilt + ", ray " + i);
+        }
+    }
+
     /** A positive singlet, with the focal plane roughly at the paraxial focus. */
     private static FederSystem lens(double start) {
         return new FederSystem(new FederSurface[]{

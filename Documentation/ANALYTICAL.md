@@ -994,7 +994,7 @@ Ordered by what they require, not by value.
 | `GoalMTFProxy` | `sin(pi * freq * aberration)` for one fan sample | The same, times `cos(pi*freq*aberration) * pi * freq`. |
 | `GoalSpotRMS` | Mean radius over the spot pattern | The same intercepts, summed with the pattern weights. |
 | `GoalGeoMTF` | MTF from the spot pattern | The same, through the MTF sum. An aggregate, so one goal depends on every ray of its field. |
-| `GoalContrast`, `GoalContrastBalance` | Differences of OPD at sheared pupil points on a finite reference sphere | `dPi/dp` for each of the pair, plus the derivative of the reference itself. Feder's Eq. (101) gives this for `H` on an infinite sphere; the finite-sphere version is ours to derive. |
+| `GoalContrast`, `GoalContrastBalance` | Differences of OPD at sheared pupil points on a finite reference sphere | `dPi/dp` for each of the pair, plus the derivative of the reference itself. Use the finite-sphere correction to Feder's `H` and verify the derivative of the paired OPD difference. |
 
 The geometric goals reduce to one new quantity, the transverse ray derivatives. The OPD
 goals need that and a treatment of the reference sphere.
@@ -1048,7 +1048,7 @@ Each stage is independently useful and independently verifiable.
    spot deviations. First measurement of solve time against the current path.
 6. **Extend the variable set** — conic, coefficients, then thickness.
 7. **`GoalMTFProxy`**, which adds only the sine chain rule.
-8. **The OPD goals**, which need the finite reference sphere worked out.
+8. **The OPD goals**, which need the finite-sphere derivative and validation against the paired RayOptics OPD.
 
 Stage 5 is where the cost claim is first testable, and a reasonable place to stop if it does
 not pay.
@@ -1434,84 +1434,75 @@ field 0.707
        -1.000 -104.87898 -135.89582   +31.01684
 ```
 
-**They agree to about 1e-5 waves wherever the aberration is small**, and diverge once it is
-large — ratio 1.00 up to a wave or so, 0.94 at nine waves, 0.77 at a hundred. That is the
-finite against the infinite reference sphere behaving exactly as it should: the difference
-is second order in the transverse aberration over the sphere radius, so it vanishes in the
-well-corrected region and dominates outside it.
+The comparison uses meridional pupil samples at one wavelength, with aperture checks and
+vignetting disabled. At full field and pupil `+0.707`, `H = -0.71662` waves and the
+RayOptics OPD is `-0.72288` waves. Small `H` alone does not predict the size of the
+difference.
 
-Two things follow.
+### Finite-sphere correction
 
-**It is a strong cross-validation.** Our OPD is ported upstream code using the
-equally-inclined-chord construction; `H` is Feder's 1957 formulation implemented here from
-the paper. Two independent routes agreeing to 1e-5 waves means neither carries a gross
-error — a more convincing check on our OPD than anything in this document was designed to
-provide.
-
-**And it bears on the contrast goals.** They operate in the small-phase regime, which is
-precisely where the two agree. That makes `dH/dp` a candidate surrogate for the derivative
-of our OPD there, rather than the unrelated quantity it looked like.
-
-### Why they differ, exactly
-
-**Neither implementation approximates anything.** The difference is the definition of the
-reference surface, and it is predictable in closed form.
-
-`H` is a limit: Eq. (6) defines it as the reference sphere radius goes to infinity. For a
-finite sphere of radius `R` centred on the image point, a ray passing at perpendicular
-distance `h` from that point crosses the sphere at `sqrt(R^2 - h^2)` from the foot of the
-perpendicular, where the principal ray crosses at `R`. The path difference that introduces
-is `N'*[R - sqrt(R^2 - h^2)]`, so
+Feder's 1957 Eq. (4) gives the finite-radius wave aberration. Eq. (6) defines its
+infinite-radius limit `H`. For a sphere centred on the chief-ray intercept, the
+same incoming wavefront, and the corresponding intersection on the object-facing
+side of the sphere, the relation is
 
 ```
-OPD_finite = H - N'*h^2/(2*R) + O(h^4/R^3)
+a = (y' - y_P')*Y' + (z' - z_P')*Z'
+q = (y' - y_P')^2 + (z' - z_P')^2 - a^2
+S = sqrt(R^2 - q)
+C = R - S = q/(R + S)
+OPD_R = H - N'*C
 ```
 
-with `h^2 = dy^2 + dz^2 - (dy*Y' + dz*Z')^2`, the squared closest approach of the ray to the
-image point, computed from the intercept offsets and the image-space direction cosines.
+Here `q` is the squared perpendicular distance from the image centre to the ray, and
+`R` is the sphere radius. The two intercepts must be evaluated on the same image
+plane. Feder's meridional chief-ray convention gives `z_P' = 0`. The rationalized
+form of `C` avoids subtracting two nearly equal lengths. For `q/R^2 << 1`,
+`C = q/(2*R) + q^2/(8*R^3) + ...`.
 
-Measured on the primary test case, wherever the effect rises above the noise floor of about
-1e-4 waves:
+The exact correction accounts for nearly all of the large discrepancies on the
+Nikkor test case. The residual is measured `H - OPD_RayOptics` minus `N'*C`.
 
-| observed `H - ours`, waves | predicted `N'h^2/(2R)` | ratio | `h`, mm |
-| --- | --- | --- | --- |
-| 31.01684 | 31.01149 | 1.0002 | 1.3652 |
-| 0.57409 | 0.57423 | 0.9998 | 0.1858 |
-| 0.06491 | 0.06489 | 1.0003 | 0.0625 |
-| 0.00894 | 0.00891 | 1.0031 | 0.0231 |
+| Field | Pupil | Measured difference, waves | Exact correction, waves | Residual, waves |
+| --- | --- | --- | --- | --- |
+| 0.707 | -1.000 | 31.01684 | 31.01702 | -1.77e-4 |
+| 0.707 | -0.850 | 0.57409 | 0.57423 | -1.41e-4 |
+| 0.707 | +1.000 | 0.06491 | 0.06489 | +2.12e-5 |
+| 1.000 | -0.850 | 70.51400 | 70.51418 | -1.74e-4 |
+| 1.000 | -0.250 | 0.00136 | 0.00140 | -3.94e-5 |
 
-And the residual two parts in ten thousand is itself the next term: the expansion of
-`R - sqrt(R^2 - h^2)` continues `+ h^4/(8*R^3)`, a relative correction of `h^2/(4*R^2)`,
-which is 1.8e-4 at `h = 1.365` and `R = 51.15` — the 1.0002 observed.
-
-So the question "is there an approximation somewhere" has a clean answer: no. Both compute
-exactly what they define, the two definitions differ by a known geometric term, and that
-term accounts for the discrepancy to the next order.
-
-Which is the right one depends on the use. For diffraction the finite sphere at the exit
-pupil distance is the physically meaningful reference, so ours is the one an MTF wants.
-Feder's infinite sphere is the large-`R` limit of it, exact when the exit pupil is far and
-negligible when the aberration is small; he adopts it because it is what makes the
-derivatives tractable.
+The residual remains after including the higher-order terms in `C`. The full-field
+`-0.250` sample also shows why a fixed miss-distance threshold does not establish
+agreement to `1e-4` waves. Its miss distance is `0.0090 mm`, and its measured
+difference is `0.00136` waves. The correction depends on `q`, `R`, and the
+conversion to waves.
 
 ### What this gives the contrast goals
 
-The relation is now explicit rather than approximate, so the derivative is too:
+For `q < R^2`, differentiating the exact correction with respect to a construction
+parameter `p` gives
 
 ```
-d(OPD_finite)/dp = dH/dp - d[N'*h^2/(2*R)]/dp
+d(OPD_R)/dp = dH/dp - C*dN'/dp
+              - N'*[(dq/dp)/(2*S) - (C/S)*dR/dp]
 ```
 
-Every piece is available. `dH/dp` is Eq. (6.12). `h` is a function of the intercept offsets
-and direction cosines at the focal plane, so `d(h^2)/dp` follows from the recursion by the
-chain rule. The remaining term is `dR/dp`, the motion of the reference sphere itself, which
-is ours to work out and is the one genuinely new piece.
+The coefficient `-C/S` equals `1 - R/S`. Using `C/S` avoids cancellation when the
+ray passes close to the image centre. The `dN'/dp` term vanishes for the current
+fixed image-space index. Feder's Eq. (6.12) supplies the fixed-launch
+`dH/dp` at fixed image-space index. The image intercept and direction derivatives
+give `dq/dp` by the chain rule. The `dR/dp` term must follow RayOptics' construction
+of the reference sphere from the chief-ray exit-pupil point to the image centre.
+When the goal changes focus or re-aims rays through the stop, the derivative must
+also include those changes.
 
-That is a better position than "the two quantities are unrelated", which is where this
-document started, and better than "they happen to agree": the correction is known, bounded,
-and vanishes as `h` does. On the primary test case it is below 1e-4 waves for every ray with
-less than 0.01 mm of transverse aberration, which at field 0.707 is every pupil zone a real
-aperture would pass.
+The correction supplies a way to use Feder's derivatives for finite-sphere OPD.
+The comparison checks aberration values on the sampled rays. A small correction
+in waves does not establish a small derivative error. To assess the contrast
+Jacobian, compare the analytic derivative of the OPD difference between each pair
+of sheared pupil samples against a finite difference of that same RayOptics
+quantity, with matching ray aiming, focus and reference-sphere updates. The
+reported speedup for `dH/dp` has yet to be measured for these goals.
 
 ### Feder's parameter set, and what else he differentiates
 

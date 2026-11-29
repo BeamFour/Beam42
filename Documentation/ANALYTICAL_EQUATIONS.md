@@ -477,6 +477,10 @@ form of `C` avoids subtracting two nearly equal lengths. For `q/R^2 << 1`,
 
 ### What this gives the contrast goals
 
+**Beam43 extension to 1968 Eq. (6.12).** The finite-radius OPD comes from Feder's
+1957 Eq. (4). Its analytic derivative combines Feder's derivative of `H` with the
+chain rule for the finite-radius correction, including the radius derivative when supplied.
+
 For `q < R^2`, differentiating the exact correction with respect to a construction
 parameter `p` gives
 
@@ -528,6 +532,7 @@ For `abs(u.y) < 1e-14`, RayOptics uses the paraxial exit-pupil distance
 `exp_dist` for `s`. Its derivative comes from the paraxial calculation.
 The axial chief ray supplies no axis-crossing distance in this branch.
 
+**Beam43 extension for the RayOptics reference sphere.**
 `FederWaveAberrationDerivative.referenceSphereRadiusDerivative` evaluates this
 construction from the supplied chief-ray and image-centre data. It accepts the
 paraxial distance and its derivative for the fallback branch. One result serves
@@ -539,6 +544,28 @@ to subtract from `H`, and `finiteSphereOpd` returns the corrected value.
 Validate the radius derivative by rebuilding the RayOptics sphere at
 `p + step` and `p - step` with the same aiming and focus policy. Compare
 the central difference of the two radii with the analytic result.
+
+### Shared image centre for polychromatic contrast
+
+**Beam43 extension to 1957 Eq. (4) and 1968 Eq. (6.12).** To match RayOptics,
+the contrast backend uses the reference-wavelength transverse image centre for
+all wavelengths in a field, with a separate sphere radius for each wavelength.
+The backend captures this geometry at setup and holds it fixed during the solve.
+
+For each ray, use `y = y' - y_c` and `z = z' - z_c` for the supplied image
+centre `(y_c, z_c)`. Compute `a = y*Y' + z*Z'`, `q = y^2 + z^2 - a^2`,
+and `C = q/(R + sqrt(R^2 - q))` as above. With `Sigma` the optical path to
+the image plane, `FederOptimizer.contrastPath` evaluates
+`F = -Sigma + N'*(a - C)`. The pair's OPD in waves is
+`(F_partner - F_reference)/lambda`. Any common optical path offset cancels.
+
+For fixed launches, centre, radius and image-space index,
+`FederOptimizer.contrastDerivative` uses
+`dF/dp = -local + N'*(y*dY'/dp + z*dZ'/dp - dC/dp)`, where `local` is
+the sum of direct optical path perturbations from 1968 Eq. (6.13).
+The projected intercept motion in `da/dp` cancels the corresponding term
+in `dSigma/dp`. The correction derivative is
+`dC/dp = (y*dy/dp + z*dz/dp - a*da/dp)/sqrt(R^2 - q)`.
 
 ## Limits of the published formulas
 
@@ -555,9 +582,9 @@ convention, so every use in the code states which it is.
 Eq. (47) is stated "with the first index equal to unity". Two consequences, both handled
 rather than assumed away:
 
-- The launch term is a geometric distance and must be weighted by the index of the space it
-  crosses. `opticalPath` does that explicitly; in air the factor is one and the two
-  readings coincide, which is why it went unnoticed.
+- **Beam43 extension to 1957 Eq. (47) and 1968 Eq. (5.1).**
+  `FederWaveAberration.opticalPath` multiplies the geometric launch term by the
+  fixed launch-space index. At unit index this reduces to Feder's expression.
 - `dPi/dN = L` of Eq. (6.13) is then incomplete for the **launch space only**, since the
   path from the incoming wavefront is weighted by that same index and so carries a `p0'`
   term the expression omits. `FederPathDerivatives.wrtIndex` rejects surface 0 rather than
@@ -578,7 +605,7 @@ error rather than a loud one.
 
 ### What is not reproduced here
 
-Nothing above is reconstructed; all three papers' equations are confirmed. Two blocks are
+The cited equations have been checked against the three papers. Two blocks are
 referred to rather than reproduced, because they are large tables and the implementation
 will transcribe them cell by cell with the citation attached:
 

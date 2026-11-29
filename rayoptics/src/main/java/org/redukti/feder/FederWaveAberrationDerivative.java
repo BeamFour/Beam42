@@ -52,6 +52,7 @@ public final class FederWaveAberrationDerivative {
 
     /**
      * Computes the RayOptics reference-sphere radius derivative in the image-gap frame.
+     * Beam43 extension for use with the differentiated finite-sphere correction.
      * B and u are the chief-ray intercept and outgoing unit direction after the last
      * optical surface. I is the image centre, including defocus. All derivatives are
      * with respect to the same parameter. The paraxial inputs are used when
@@ -74,6 +75,8 @@ public final class FederWaveAberrationDerivative {
 
     /**
      * Finite-sphere OPD derivative at fixed launches and image-space index.
+     * Beam43 extension to 1968 Eq. (6.12), obtained by differentiating the
+     * finite-radius correction from 1957 Eq. (4).
      * The reference sphere is centred at the meridional chief-ray intercept.
      * Supply its radius derivative for the same parameter, or zero for a fixed radius.
      */

@@ -430,6 +430,9 @@ public final class FederOptimizer {
         return sum;
     }
 
+    // Beam43 extension of Feder's 1957 Eq. (4) for RayOptics contrast. Evaluate each
+    // ray against the supplied transverse image centre shared across wavelengths.
+    // The common optical path offset cancels when the two ray values are subtracted.
     private static double contrastPath(TraceBlock block, FederGoal.ContrastPair pair, int ray) {
         var image = block.image();
         double y = image.y[ray] - pair.imageY(), z = image.z[ray] - pair.imageZ();
@@ -439,6 +442,7 @@ public final class FederOptimizer {
         return imageIndex(block.system()) * (along - q / (pair.radius() + root)) - block.paths()[ray];
     }
 
+    // Differentiate the shared-centre extension with the launch, centre, radius and image index fixed.
     private static double contrastDerivative(TraceBlock block, FederGoal.ContrastPair pair, int ray,
                                              FederPerturbation.Parameter parameter, double[] d) {
         var image = block.image();

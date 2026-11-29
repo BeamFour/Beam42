@@ -1234,8 +1234,8 @@ worst error was `1.0` for high-order coefficient perturbations too small for the
 difference to resolve.
 
 The review covers the forward perturbation recursion. Cumulative matrices are now done (see
-*Stage 4 completed*); end-to-end
-validation of `dH/dp`, including refocusing, are outside the verified scope.
+*Stage 4 completed*) and so is end-to-end
+validation of `dH/dp` (see *Stage 6*). Refocusing, Eq. (53), remains unimplemented.
 
 ### Stage 4 completed: the cumulative matrices
 
@@ -1286,6 +1286,54 @@ transfer out of the focal plane, yet Eq. (4.12) refers to `C_(i+1)'` for the ind
 space that ends there. What it means in that position is that a direction perturbation
 introduced at the focal plane arrives unchanged, so identity is correct — and holds only
 because `nu = 1` on a locating plane, which is the previous point.
+
+### Stage 6: dH/dp
+
+[FederWaveAberrationDerivative](../rayoptics/src/main/java/org/redukti/feder/FederWaveAberrationDerivative.java)
+assembles Eq. (6.12): the two local path terms from Eq. (6.13), and the three image-plane
+terms from the recursion. Nothing is retraced. `parts()` returns the three groups
+separately, since Feder notes the direction term is usually the smallest yet "apt to be
+larger than dH itself".
+
+Validated against a central difference of `H` itself, which is the end-to-end check: every
+earlier stage feeds in, so a fault anywhere shows here. On the primary test case, four
+surfaces including two aspheres, every parameter kind, four rays of a ten-ray bundle with
+the chief ray as lane 0, 120 comparisons:
+
+| dH step | median | worst |
+| --- | --- | --- |
+| 1e-6 mm | 2.3e-08 | 1.6e-07 |
+| 1e-7 mm | 2.3e-07 | 1.7e-06 |
+| 1e-8 mm | 2.2e-06 | 1.6e-05 |
+| 1e-9 mm | 2.1e-05 | 1.7e-04 |
+
+Exactly proportional to `1/h` across four decades, which is rounding in `H` — itself a small
+difference of large path sums, so intrinsically awkward to difference. Locked in
+`FederWaveAberrationDerivativeTest`, which also asserts that `dH/dp` is zero for the
+principal ray against itself and that the direction term is not negligible.
+
+### What it costs against retracing
+
+| one block of 130 parameters over 10 rays | |
+| --- | --- |
+| analytic, Eq. (6.12) | 0.30 ms |
+| by retracing and differencing `H` | 5.79 ms |
+
+**19x**, and the ratio grows with the parameter count, since the analytic side traces once
+regardless. This is the measurement the whole exercise was for.
+
+### A third end-medium gap
+
+`N'` stands in Eq. (6.10) as a constant, so Eq. (6.12) has no term for varying it: the
+image-space index would come out short by `(dN'/dp)*[(y' - y_P')*Y' + z'*Z']`. It was the
+one parameter whose finite difference disagreed, by 1.4%, and it is now refused rather than
+answered short.
+
+That makes three places where the formulation holds something fixed at the ends of the
+system: the launch-space index in Eq. (6.13), the image-space index in Eq. (6.12), and the
+`r^2` deformation term the 1968 series does not have. None is a variable in this project —
+the outer media are air and glasses come from catalogs — but each would have been a silent
+error rather than a loud one.
 
 ### Response to the stages 1-4 review
 

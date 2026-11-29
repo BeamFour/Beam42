@@ -33,6 +33,26 @@ public final class FederPathDerivatives {
     }
 
     /**
+     * {@code dPi/dp} for whichever parameter is named, Eq. (6.13).
+     *
+     * <p>One parameter perturbs one surface or one space, so the sum of Eq. (5.12) reduces
+     * to the single term this returns.
+     */
+    public static double local(FederSystem system, List<FederTrace.Surface> records,
+                               FederPerturbation.Parameter p, int ray) {
+        int s = p.surface();
+        if (p instanceof FederPerturbation.Curvature)
+            return wrtCurvature(system, records, s, ray);
+        if (p instanceof FederPerturbation.Conic)
+            return wrtConic(system, records, s, ray);
+        if (p instanceof FederPerturbation.Deformation d)
+            return wrtDeformation(system, records, s, ray, d.j());
+        if (p instanceof FederPerturbation.Separation)
+            return wrtSeparation(system, records, s, ray);
+        return wrtIndex(records, s, ray);
+    }
+
+    /**
      * {@code W01 = N0*X0 - N1*X1}, the factor every shape derivative at a surface shares.
      *
      * <p>Indices and axial direction cosines either side of the surface. This is what makes

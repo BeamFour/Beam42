@@ -727,6 +727,42 @@ function of the transverse intercepts and so is served by the same derivatives.
 
 ## Verified so far
 
+### Stage 1: the trace
+
+`org.redukti.feder` implements 1968 §I: [FederSurface](../rayoptics/src/main/java/org/redukti/feder/FederSurface.java)
+for Eqs. (1.1)-(1.5), [FederTrace](../rayoptics/src/main/java/org/redukti/feder/FederTrace.java)
+for (1.6)-(1.27) with the 1951 checks, [FederRays](../rayoptics/src/main/java/org/redukti/feder/FederRays.java)
+for the ray block, and [FederSystem](../rayoptics/src/main/java/org/redukti/feder/FederSystem.java)
+for the sequence and the conversion from a ray-optics model.
+
+`FederTraceProbe` ([rayoptics/src/test/java/org/redukti/examples/FederTraceProbe.java](../rayoptics/src/test/java/org/redukti/examples/FederTraceProbe.java))
+traces the primary test case and compares against `RayTrace` surface by surface. Each ray
+starts on a plane 10 mm before the first surface, at the point where our own ray crosses it;
+starting at the object is useless, since the infinite conjugate is modelled as 1e10 mm and
+Feder's transfer would lose every digit to cancellation. Nothing else of our trace is used
+as input.
+
+31 surfaces, three of them aspheric (1, 20 and 28), nine rays over three fields and three
+pupil zones. Worst disagreement over all surfaces and rays:
+
+| | worst |
+| --- | --- |
+| position, mm | 7.2e-13 |
+| direction cosines | 5.0e-15 |
+| 1951 Eq. (10), point on the surface | 4.4e-15 |
+| 1951 Eq. (11), unit direction | 4.0e-15 |
+| Eq. (1.16) normal against Eq. (1.22) | 2.2e-16 |
+
+Position agreement is 5e-15 relative on a 150 mm lens, so the two traces differ by rounding
+and nothing else. The last row is the check predicted from the paper's own structure: on a
+spherical surface the trace takes the simplified (1.22), and recomputing the normal through
+the general (1.16) must agree — it does, to one or two units in the last place, which
+confirms the general path as well as the fast one.
+
+The upstream test's model carries the same three aspheres as the prescription, so agreement
+here plus that test's nine traces gives agreement with upstream ray-optics by transitivity.
+
+
 `FederProbe` ([rayoptics/src/test/java/org/redukti/examples/FederProbe.java](../rayoptics/src/test/java/org/redukti/examples/FederProbe.java))
 checks the local path derivative against a finite difference of the *existing* trace on the
 Otus ML 50mm prescription, which has three even-polynomial aspheres. Each perturbed trace
@@ -830,7 +866,7 @@ step-independent amount. Report every new derivative as a step sweep, as the tab
 
 Each stage is independently useful and independently verifiable.
 
-1. **Feder's trace** (1968 §I), with the 1951 checks, validated surface by surface against
+1. **Feder's trace** (1968 §I) — **done**, see *Stage 1: the trace*. Validated surface by surface against
    the nine reference traces of the primary test case. The spherical specialisation
    (1.22)–(1.23) first, then the conic (1.6)–(1.11), then the deformation iteration
    (1.12)–(1.21) — the Nikkor exercises all three, with one asphere on surface 1 and 29

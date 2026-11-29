@@ -51,7 +51,7 @@ public class FederDhProbe {
         return root.resolve(LENS).toAbsolutePath().toString();
     }
 
-    private record Launch(double y, double z, double dx, double dy, double dz) {
+    private record Launch(double y, double z, double dirX, double dirY, double dirZ) {
     }
 
     public static void main(String[] args) throws Exception {
@@ -220,7 +220,7 @@ public class FederDhProbe {
         FederRays rays = new FederRays(launches.size());
         for (int i = 0; i < launches.size(); i++) {
             Launch l = launches.get(i);
-            rays.set(i, 0.0, l.y(), l.z(), l.dx(), l.dy(), l.dz());
+            rays.set(i, 0.0, l.y(), l.z(), l.dirX(), l.dirY(), l.dirZ());
         }
         return rays;
     }

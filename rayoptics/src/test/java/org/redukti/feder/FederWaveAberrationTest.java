@@ -32,11 +32,11 @@ public class FederWaveAberrationTest {
 
     /** A tilted collimated bundle, with the principal ray first. */
     private static FederRays collimated(double tilt, double start) {
-        double dy = Math.sin(tilt);
-        double dx = Math.cos(tilt);
+        double dirY = Math.sin(tilt);
+        double dirX = Math.cos(tilt);
         FederRays rays = new FederRays(PUPIL_HEIGHTS.length);
         for (int i = 0; i < PUPIL_HEIGHTS.length; i++)
-            rays.set(i, 0.0, PUPIL_HEIGHTS[i], 0.0, dx, dy, 0.0);
+            rays.set(i, 0.0, PUPIL_HEIGHTS[i], 0.0, dirX, dirY, 0.0);
         return rays;
     }
 
@@ -92,7 +92,7 @@ public class FederWaveAberrationTest {
     @Test
     public void hDoesNotDependOnWhereTheRayIsLaunched() {
         double tilt = 0.12;
-        double dx = Math.cos(tilt), dy = Math.sin(tilt);
+        double dirX = Math.cos(tilt), dirY = Math.sin(tilt);
 
         double[] near = wavefrontAberrations(lens(10.0), collimated(tilt, 10.0));
 
@@ -101,7 +101,7 @@ public class FederWaveAberrationTest {
         double shift = 40.0;
         FederRays far = new FederRays(PUPIL_HEIGHTS.length);
         for (int i = 0; i < PUPIL_HEIGHTS.length; i++)
-            far.set(i, 0.0, PUPIL_HEIGHTS[i] - (shift / dx) * dy, 0.0, dx, dy, 0.0);
+            far.set(i, 0.0, PUPIL_HEIGHTS[i] - (shift / dirX) * dirY, 0.0, dirX, dirY, 0.0);
         double[] moved = wavefrontAberrations(lens(10.0 + shift), far);
 
         for (int i = 0; i < near.length; i++)

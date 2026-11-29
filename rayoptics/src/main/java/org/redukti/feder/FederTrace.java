@@ -42,7 +42,7 @@ public final class FederTrace {
         /** Position at the point of incidence, in this surface's frame, Eq. (1.11). */
         public final double[] x, y, z;
         /** Direction cosines leaving this surface, Eq. (1.27). */
-        public final double[] dx, dy, dz;
+        public final double[] dirX, dirY, dirZ;
         /** Unit surface normal at the point of incidence, Eq. (1.16) or (1.22). */
         public final double[] ex, ey, ez;
         /** {@code alpha = eps x Q}, Eq. (6.4); needed by Table I, not by the trace. */
@@ -64,9 +64,9 @@ public final class FederTrace {
             x = new double[size];
             y = new double[size];
             z = new double[size];
-            dx = new double[size];
-            dy = new double[size];
-            dz = new double[size];
+            dirX = new double[size];
+            dirY = new double[size];
+            dirZ = new double[size];
             ex = new double[size];
             ey = new double[size];
             ez = new double[size];
@@ -107,13 +107,13 @@ public final class FederTrace {
 
     private static boolean advanceOne(FederRays rays, int i, FederSurface from,
                                       FederSurface to, double nu, Surface record) {
-        final double dx = rays.dirX[i], dy = rays.dirY[i], dz = rays.dirZ[i];
+        final double dirX = rays.dirX[i], dirY = rays.dirY[i], dirZ = rays.dirZ[i];
 
         // --- Transfer to the conic, 1968 Eqs. (1.6)-(1.11). Closed form; the deformation
         // --- is corrected for afterwards.
         double zeta = rays.x[i] - from.t;                                 // (1.6)
-        double b = dx - to.c * (to.k * zeta * dx + rays.y[i] * dy + rays.z[i] * dz);  // (1.7)
-        double cc = to.c * (to.k * dx * dx + dy * dy + dz * dz);          // (1.8)
+        double b = dirX - to.c * (to.k * zeta * dirX + rays.y[i] * dirY + rays.z[i] * dirZ);  // (1.7)
+        double cc = to.c * (to.k * dirX * dirX + dirY * dirY + dirZ * dirZ);          // (1.8)
         double d = to.c * (to.k * zeta * zeta + rays.y[i] * rays.y[i]
                 + rays.z[i] * rays.z[i]) - 2.0 * zeta;                    // (1.9)
         double discriminant = b * b - cc * d;
@@ -125,9 +125,9 @@ public final class FederTrace {
             return false;
         double length = d / denominator;                                  // (1.10)
 
-        double x1 = zeta + length * dx;                                   // (1.11)
-        double y1 = rays.y[i] + length * dy;
-        double z1 = rays.z[i] + length * dz;
+        double x1 = zeta + length * dirX;                                   // (1.11)
+        double y1 = rays.y[i] + length * dirY;
+        double z1 = rays.z[i] + length * dirZ;
 
         double u = y1 * y1 + z1 * z1;                                     // (1.12)
         double l = to.l(u);
@@ -156,7 +156,7 @@ public final class FederTrace {
             ex = 1.0 / Math.sqrt(1.0 + slope * slope * u);                // (1.16)
             ey = -slope * ex * y1;
             ez = -slope * ex * z1;
-            xi = dx * ex + dy * ey + dz * ez;                             // (1.17)
+            xi = dirX * ex + dirY * ey + dirZ * ez;                             // (1.17)
 
             if (!to.undeformed()) {
                 // --- Deformation correction, Eqs. (1.18)-(1.21), repeated from (1.11).
@@ -168,9 +168,9 @@ public final class FederTrace {
                     double correction = gap * ex / xi;                    // (1.21)
                     length += correction;
 
-                    x1 = zeta + length * dx;                              // (1.11) again
-                    y1 = rays.y[i] + length * dy;
-                    z1 = rays.z[i] + length * dz;
+                    x1 = zeta + length * dirX;                              // (1.11) again
+                    y1 = rays.y[i] + length * dirY;
+                    z1 = rays.z[i] + length * dirZ;
 
                     u = y1 * y1 + z1 * z1;                                // (1.12)
                     l = to.l(u);                                          // (1.13)
@@ -181,7 +181,7 @@ public final class FederTrace {
                     ex = 1.0 / Math.sqrt(1.0 + slope * slope * u);        // (1.16)
                     ey = -slope * ex * y1;
                     ez = -slope * ex * z1;
-                    xi = dx * ex + dy * ey + dz * ez;                     // (1.17)
+                    xi = dirX * ex + dirY * ey + dirZ * ez;                     // (1.17)
 
                     if (Math.abs(gap) <= DEFORMATION_TOLERANCE)
                         break;
@@ -198,31 +198,31 @@ public final class FederTrace {
         double xiPrime = Math.sqrt(sineRatio);                            // (1.25)
         double g = xiPrime - nu * xi;                                     // (1.26)
 
-        double dx1 = nu * dx + g * ex;                                    // (1.27)
-        double dy1 = nu * dy + g * ey;
-        double dz1 = nu * dz + g * ez;
+        double dirX1 = nu * dirX + g * ex;                                    // (1.27)
+        double dirY1 = nu * dirY + g * ey;
+        double dirZ1 = nu * dirZ + g * ez;
 
         rays.x[i] = x1;
         rays.y[i] = y1;
         rays.z[i] = z1;
-        rays.dirX[i] = dx1;
-        rays.dirY[i] = dy1;
-        rays.dirZ[i] = dz1;
+        rays.dirX[i] = dirX1;
+        rays.dirY[i] = dirY1;
+        rays.dirZ[i] = dirZ1;
 
         if (record != null) {
             record.x[i] = x1;
             record.y[i] = y1;
             record.z[i] = z1;
-            record.dx[i] = dx1;
-            record.dy[i] = dy1;
-            record.dz[i] = dz1;
+            record.dirX[i] = dirX1;
+            record.dirY[i] = dirY1;
+            record.dirZ[i] = dirZ1;
             record.ex[i] = ex;
             record.ey[i] = ey;
             record.ez[i] = ez;
             // alpha = eps x Q, with Q the direction *before* refraction, Eq. (6.4)
-            record.ax[i] = ey * dz - ez * dy;
-            record.ay[i] = ez * dx - ex * dz;
-            record.az[i] = ex * dy - ey * dx;
+            record.ax[i] = ey * dirZ - ez * dirY;
+            record.ay[i] = ez * dirX - ex * dirZ;
+            record.az[i] = ex * dirY - ey * dirX;
             record.xi[i] = xi;
             record.xiPrime[i] = xiPrime;
             record.g[i] = g;
@@ -248,9 +248,9 @@ public final class FederTrace {
             record.x[i] = rays.x[i];
             record.y[i] = rays.y[i];
             record.z[i] = rays.z[i];
-            record.dx[i] = rays.dirX[i];
-            record.dy[i] = rays.dirY[i];
-            record.dz[i] = rays.dirZ[i];
+            record.dirX[i] = rays.dirX[i];
+            record.dirY[i] = rays.dirY[i];
+            record.dirZ[i] = rays.dirZ[i];
             // The starting surface is a locating plane, so its normal is the axis and
             // nothing refracts there. The perturbation matrices read both, and leaving
             // them zero would divide by zero: the result multiplies a zero vector, but
@@ -279,7 +279,7 @@ public final class FederTrace {
     }
 
     /** 1951 Eq. (11): the refracted direction is still a unit vector. */
-    public static double unitDirectionResidual(double dx, double dy, double dz) {
-        return dx * dx + dy * dy + dz * dz - 1.0;
+    public static double unitDirectionResidual(double dirX, double dirY, double dirZ) {
+        return dirX * dirX + dirY * dirY + dirZ * dirZ - 1.0;
     }
 }

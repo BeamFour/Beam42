@@ -41,9 +41,9 @@ public class FederPathDerivativesTest {
                 FederSurface.sphere(0.0, 0.0, 1.0)});
     }
 
-    private record Launch(double y, double dx, double dy) {
+    private record Launch(double y, double dirX, double dirY) {
         FederRays rays() {
-            return FederRays.of(0.0, y, 0.0, dx, dy, 0.0);
+            return FederRays.of(0.0, y, 0.0, dirX, dirY, 0.0);
         }
     }
 
@@ -112,8 +112,8 @@ public class FederPathDerivativesTest {
         var minus = measure(system, s, vary.apply(value - h), launch, startTerm);
 
         double dSigma = (plus.sigma() - minus.sigma()) / (2.0 * h);
-        double imageTerm = n * (reference.dy() * (plus.y() - minus.y())
-                + reference.dz() * (plus.z() - minus.z())) / (2.0 * h);
+        double imageTerm = n * (reference.dirY() * (plus.y() - minus.y())
+                + reference.dirZ() * (plus.z() - minus.z())) / (2.0 * h);
         double difference = dSigma - imageTerm;
 
         assertEquals(1.0, difference / analytic, TOLERANCE, where);
@@ -155,8 +155,8 @@ public class FederPathDerivativesTest {
         var minus = measure(system, 1, new FederSurface(at.c - h, at.k, at.a, at.t, at.n),
                 launch, startTerm);
         double dSigma = (plus.sigma() - minus.sigma()) / (2.0 * h);
-        double imageTerm = n * (reference.dy() * (plus.y() - minus.y())
-                + reference.dz() * (plus.z() - minus.z())) / (2.0 * h);
+        double imageTerm = n * (reference.dirY() * (plus.y() - minus.y())
+                + reference.dirZ() * (plus.z() - minus.z())) / (2.0 * h);
 
         assertTrue(Math.abs(imageTerm) > 0.1 * Math.abs(analytic),
                 "the image-plane term should be comparable to dPi, got " + imageTerm

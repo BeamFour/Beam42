@@ -50,14 +50,14 @@ public class FederRecursionProbe {
         return root.resolve(LENS).toAbsolutePath().toString();
     }
 
-    private record Launch(double x, double y, double z, double dx, double dy, double dz) {
+    private record Launch(double x, double y, double z, double dirX, double dirY, double dirZ) {
         FederRays rays() {
-            return FederRays.of(x, y, z, dx, dy, dz);
+            return FederRays.of(x, y, z, dirX, dirY, dirZ);
         }
     }
 
     /** What a perturbed trace produces at the focal plane. */
-    private record AtImage(double y, double z, double dy, double dz) {
+    private record AtImage(double y, double z, double dirY, double dirZ) {
     }
 
     public static void main(String[] args) throws Exception {
@@ -202,8 +202,8 @@ public class FederRecursionProbe {
         double[] difference = {
                 (plus.y() - minus.y()) / (2.0 * h),
                 (plus.z() - minus.z()) / (2.0 * h),
-                (plus.dy() - minus.dy()) / (2.0 * h),
-                (plus.dz() - minus.dz()) / (2.0 * h)};
+                (plus.dirY() - minus.dirY()) / (2.0 * h),
+                (plus.dirZ() - minus.dirZ()) / (2.0 * h)};
 
         System.out.printf("  %-16s %-14s", name, label(p));
         for (int c = 0; c < 4; c++) {

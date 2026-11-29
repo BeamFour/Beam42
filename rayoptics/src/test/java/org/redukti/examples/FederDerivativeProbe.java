@@ -52,9 +52,9 @@ public class FederDerivativeProbe {
     }
 
     /** The launch state of one ray, kept so a perturbed trace starts identically. */
-    private record Launch(double x, double y, double z, double dx, double dy, double dz) {
+    private record Launch(double x, double y, double z, double dirX, double dirY, double dirZ) {
         FederRays rays() {
-            return FederRays.of(x, y, z, dx, dy, dz);
+            return FederRays.of(x, y, z, dirX, dirY, dirZ);
         }
     }
 
@@ -162,8 +162,8 @@ public class FederDerivativeProbe {
             return;
         }
         double dSigma = (plus.sigma() - minus.sigma()) / (2.0 * h);
-        double imageTerm = n * (reference.dy() * (plus.y() - minus.y())
-                + reference.dz() * (plus.z() - minus.z())) / (2.0 * h);
+        double imageTerm = n * (reference.dirY() * (plus.y() - minus.y())
+                + reference.dirZ() * (plus.z() - minus.z())) / (2.0 * h);
         double difference = dSigma - imageTerm;
         double relative = Math.abs(difference - analytic) / Math.abs(analytic);
         System.out.printf("  %-14s  %-14s  %+.12e   %+.12e   %8.1e%n",

@@ -143,7 +143,7 @@ public class FederOpdComparisonProbe {
                 var image = records.get(system.surfaces.length - 1);
                 double dy = image.y[i + 1] - image.y[0];
                 double dz = image.z[i + 1] - image.z[0];
-                double along = dy * image.dy[i + 1] + dz * image.dz[i + 1];
+                double along = dy * image.dirY[i + 1] + dz * image.dirZ[i + 1];
                 double miss = Math.sqrt(Math.max(0.0, dy * dy + dz * dz - along * along));
                 double predicted = FederWaveAberration.finiteSphereCorrection(
                         principal, atImage, n, sphereRadius) / lambda;

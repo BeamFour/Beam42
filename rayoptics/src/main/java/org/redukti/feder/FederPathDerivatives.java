@@ -61,8 +61,8 @@ public final class FederPathDerivatives {
      */
     public static double pathFactor(FederSystem system, List<FederTrace.Surface> records,
                                     int surface, int ray) {
-        double before = system.surfaces[surface - 1].n * records.get(surface - 1).dx[ray];
-        double after = system.surfaces[surface].n * records.get(surface).dx[ray];
+        double before = system.surfaces[surface - 1].n * records.get(surface - 1).dirX[ray];
+        double after = system.surfaces[surface].n * records.get(surface).dirX[ray];
         return before - after;
     }
 
@@ -115,7 +115,7 @@ public final class FederPathDerivatives {
      */
     public static double wrtSeparation(FederSystem system, List<FederTrace.Surface> records,
                                        int surface, int ray) {
-        return system.surfaces[surface].n * records.get(surface).dx[ray];
+        return system.surfaces[surface].n * records.get(surface).dirX[ray];
     }
 
     /**

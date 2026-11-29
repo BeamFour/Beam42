@@ -103,23 +103,23 @@ public final class FederPerturbation {
         double xi0Prime = from.xiPrime[ray];
         double xi1 = at.xi[ray];
         double l0 = at.length[ray];
-        double x0 = from.dx[ray], y0 = from.dy[ray], z0 = from.dz[ray];
+        double dirX0 = from.dirX[ray], dirY0 = from.dirY[ray], dirZ0 = from.dirZ[ray];
 
         double a = e1x * e0y - e0x * e1y;
         double b = e1x * e0z - e0x * e1z;
         double q = e0x * xi1;
-        double r = x0 * xi1;
+        double r = dirX0 * xi1;
         double a1y = at.ay[ray], a1z = at.az[ray];
 
         return new Transfer(
-                (e1x * xi0Prime - z0 * b) / q,
-                y0 * b / q,
-                l0 * (e1x + z0 * a1y) / r,
-                -l0 * y0 * a1y / r,
-                z0 * a / q,
-                (e1x * xi0Prime - y0 * a) / q,
-                l0 * z0 * a1z / r,
-                l0 * (e1x - y0 * a1z) / r);
+                (e1x * xi0Prime - dirZ0 * b) / q,
+                dirY0 * b / q,
+                l0 * (e1x + dirZ0 * a1y) / r,
+                -l0 * dirY0 * a1y / r,
+                dirZ0 * a / q,
+                (e1x * xi0Prime - dirY0 * a) / q,
+                l0 * dirZ0 * a1z / r,
+                l0 * (e1x - dirY0 * a1z) / r);
     }
 
     /** Table I's refraction block at surface {@code i}. */
@@ -132,28 +132,28 @@ public final class FederPerturbation {
         double nu = system.surfaces[i - 1].n / surface.n;
         double e1x = at.ex[ray], e1y = at.ey[ray], e1z = at.ez[ray];
         double xi1 = at.xi[ray], xi1Prime = at.xiPrime[ray], g1 = at.g[ray];
-        double x0 = from.dx[ray];
-        double x1 = at.dx[ray];
+        double dirX0 = from.dirX[ray];
+        double dirX1 = at.dirX[ray];
         double y1 = at.y[ray], z1 = at.z[ray];
         // alpha' = nu*alpha, Eq. (1.28): Snell's law in vector form.
         double a1yPrime = nu * at.ay[ray], a1zPrime = nu * at.az[ray];
 
-        double s = x0 * xi1Prime;
+        double s = dirX0 * xi1Prime;
         double f1 = at.slope[ray];
         double g = surface.g(at.u[ray], at.l[ray]);
-        double j = (f1 * f1 * f1 - g) * e1x * e1x * x1;
+        double j = (f1 * f1 * f1 - g) * e1x * e1x * dirX1;
 
         // Table I gives the derivative of the column quantity with respect to the row
         // quantity, so the Y row of this matrix is read down the table's Y_1 column.
         return new Refraction(
-                (j * y1 * y1 - f1 * (x1 - e1z * a1yPrime)) * g1 / xi1Prime,
+                (j * y1 * y1 - f1 * (dirX1 - e1z * a1yPrime)) * g1 / xi1Prime,
                 (j * y1 * z1 - f1 * e1y * a1yPrime) * g1 / xi1Prime,
-                (nu * x1 * xi1 + g1 * e1z * a1yPrime) / s,
+                (nu * dirX1 * xi1 + g1 * e1z * a1yPrime) / s,
                 -g1 * e1y * a1yPrime / s,
                 (j * y1 * z1 + f1 * e1z * a1zPrime) * g1 / xi1Prime,
-                (j * z1 * z1 - f1 * (x1 + e1y * a1zPrime)) * g1 / xi1Prime,
+                (j * z1 * z1 - f1 * (dirX1 + e1y * a1zPrime)) * g1 / xi1Prime,
                 g1 * e1z * a1zPrime / s,
-                (nu * x1 * xi1 - g1 * e1y * a1zPrime) / s);
+                (nu * dirX1 * xi1 - g1 * e1y * a1zPrime) / s);
     }
 
     /**
@@ -270,7 +270,7 @@ public final class FederPerturbation {
     private static double[] intercept(FederTrace.Surface from, FederTrace.Surface at,
                                       int ray, double sensitivity) {
         double scale = at.ex[ray] * sensitivity / at.xi[ray];
-        return new double[]{from.dy[ray] * scale, from.dz[ray] * scale, 0.0, 0.0};
+        return new double[]{from.dirY[ray] * scale, from.dirZ[ray] * scale, 0.0, 0.0};
     }
 
     /**
@@ -299,7 +299,7 @@ public final class FederPerturbation {
             return null;
 
         // Table II's V factor: the surface tilts under the ray, so it refracts differently.
-        double vFactor = at.g[ray] * at.dx[ray] * at.ex[ray] * at.ex[ray] / at.xiPrime[ray];
+        double vFactor = at.g[ray] * at.dirX[ray] * at.ex[ray] * at.ex[ray] / at.xiPrime[ray];
         double bp = slopeSensitivity(system.surfaces[k], at, ray, p);
         return new double[]{0.0, 0.0,
                 -vFactor * at.y[ray] * bp, -vFactor * at.z[ray] * bp};
@@ -319,7 +319,7 @@ public final class FederPerturbation {
     /** Table II's {@code b_i} and {@code d_i}, the index terms. */
     private static double directionByIndex(FederTrace.Surface at, int ray, double n,
                                            boolean inY) {
-        double direction = inY ? at.dy[ray] : at.dz[ray];
+        double direction = inY ? at.dirY[ray] : at.dirZ[ray];
         double normal = inY ? at.ey[ray] : at.ez[ray];
         return (direction - normal / at.xiPrime[ray]) / n;
     }

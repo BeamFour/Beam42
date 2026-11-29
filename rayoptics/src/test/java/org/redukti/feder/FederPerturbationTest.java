@@ -49,9 +49,9 @@ public class FederPerturbationTest {
     }
 
     private record Launch(String name, double y, double z,
-                          double dx, double dy, double dz) {
+                          double dirX, double dirY, double dirZ) {
         FederRays rays() {
-            return FederRays.of(0.0, y, z, dx, dy, dz);
+            return FederRays.of(0.0, y, z, dirX, dirY, dirZ);
         }
     }
 

@@ -7,12 +7,12 @@ import org.redukti.feder.FederRays;
 import org.redukti.rayoptics.raytr.RayPkg;
 
 /** An immutable ray on Feder's launch plane, with x along the optical axis. */
-public record RayLaunch(double y, double z, double xDirection, double yDirection,
-                        double zDirection) {
+public record RayLaunch(double y, double z, double dirX, double dirY,
+                        double dirZ) {
     public RayLaunch {
-        double norm = xDirection * xDirection + yDirection * yDirection
-                + zDirection * zDirection;
-        if (!Double.isFinite(y) || !Double.isFinite(z) || !(xDirection > 0.0)
+        double norm = dirX * dirX + dirY * dirY
+                + dirZ * dirZ;
+        if (!Double.isFinite(y) || !Double.isFinite(z) || !(dirX > 0.0)
                 || !(Math.abs(norm - 1.0) <= 1e-12))
             throw new IllegalArgumentException("launch requires a finite position and forward unit direction");
     }
@@ -37,6 +37,6 @@ public record RayLaunch(double y, double z, double xDirection, double yDirection
     }
 
     void place(FederRays rays, int lane) {
-        rays.set(lane, 0.0, y, z, xDirection, yDirection, zDirection);
+        rays.set(lane, 0.0, y, z, dirX, dirY, dirZ);
     }
 }

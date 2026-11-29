@@ -91,8 +91,8 @@ public final class FederWaveAberrationDerivative {
         double z = image.z[ray] - image.z[principalRay];
         double dy = dRay[0] - dPrincipal[0];
         double dz = dRay[1] - dPrincipal[1];
-        double along = y * image.dy[ray] + z * image.dz[ray];
-        double dAlong = dy * image.dy[ray] + dz * image.dz[ray]
+        double along = y * image.dirY[ray] + z * image.dirZ[ray];
+        double dAlong = dy * image.dirY[ray] + dz * image.dirZ[ray]
                 + y * dRay[2] + z * dRay[3];
         double q = y * y + z * z - along * along;
         double halfDq = y * dy + z * dz - along * dAlong;
@@ -132,10 +132,10 @@ public final class FederWaveAberrationDerivative {
         double n = system.surfaces[last - 1].n;
 
         double yPrincipal = image.y[principalRay];
-        double slopePrincipal = image.dy[principalRay];
+        double principalDirY = image.dirY[principalRay];
         double y = image.y[ray];
         double z = image.z[ray];
-        double slopeY = image.dy[ray];
+        double rayDirY = image.dirY[ray];
 
         double localPrincipal = FederPathDerivatives.local(system, records, p, principalRay);
         double local = FederPathDerivatives.local(system, records, p, ray);
@@ -143,7 +143,7 @@ public final class FederWaveAberrationDerivative {
         return localPrincipal - local
                 + n * ((y - yPrincipal) * dRay[2]
                        + z * dRay[3]
-                       + (slopePrincipal - slopeY) * dPrincipal[0]);
+                       + (principalDirY - rayDirY) * dPrincipal[0]);
     }
 
     private static void requireNotImageIndex(FederPerturbation.Parameter p, int last) {
@@ -178,6 +178,6 @@ public final class FederWaveAberrationDerivative {
                         - FederPathDerivatives.local(system, records, p, ray),
                 n * ((image.y[ray] - image.y[principalRay]) * dRay[2]
                         + image.z[ray] * dRay[3]),
-                n * (image.dy[principalRay] - image.dy[ray]) * dPrincipal[0]};
+                n * (image.dirY[principalRay] - image.dirY[ray]) * dPrincipal[0]};
     }
 }

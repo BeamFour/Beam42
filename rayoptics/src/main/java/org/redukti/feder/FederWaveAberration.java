@@ -73,7 +73,7 @@ public final class FederWaveAberration {
      * One ray where it meets the focal plane: the transverse intercept, the transverse
      * direction cosines, and the optical path to it.
      */
-    public record AtImage(double y, double z, double dy, double dz, double sigma) {
+    public record AtImage(double y, double z, double dirY, double dirZ, double sigma) {
     }
 
     /**
@@ -107,8 +107,8 @@ public final class FederWaveAberration {
      */
     public static double h(AtImage principal, AtImage ray, double imageIndex) {
         return principal.sigma() - ray.sigma()
-                + imageIndex * ((ray.y() - principal.y()) * ray.dy()
-                                + ray.z() * ray.dz());
+                + imageIndex * ((ray.y() - principal.y()) * ray.dirY()
+                                + ray.z() * ray.dirZ());
     }
 
     /**
@@ -123,7 +123,7 @@ public final class FederWaveAberration {
                                                 double imageIndex, double radius) {
         double y = ray.y() - principal.y();
         double z = ray.z() - principal.z();
-        double along = y * ray.dy() + z * ray.dz();
+        double along = y * ray.dirY() + z * ray.dirZ();
         double q = y * y + z * z - along * along;
         double root = sphereRoot(radius, q);
         return imageIndex * (q / (radius + root));

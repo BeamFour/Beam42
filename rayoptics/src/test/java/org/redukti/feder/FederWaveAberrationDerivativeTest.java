@@ -45,10 +45,10 @@ public class FederWaveAberrationDerivativeTest {
     }
 
     private static FederRays bundle(double tilt) {
-        double dx = Math.cos(tilt), dy = Math.sin(tilt);
+        double dirX = Math.cos(tilt), dirY = Math.sin(tilt);
         FederRays rays = new FederRays(HEIGHTS.length);
         for (int i = 0; i < HEIGHTS.length; i++)
-            rays.set(i, 0.0, HEIGHTS[i], SKEW[i], dx, dy, 0.0);
+            rays.set(i, 0.0, HEIGHTS[i], SKEW[i], dirX, dirY, 0.0);
         return rays;
     }
 

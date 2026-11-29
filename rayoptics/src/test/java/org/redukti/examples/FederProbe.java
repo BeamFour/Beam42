@@ -66,7 +66,7 @@ public class FederProbe {
     }
 
     /** Σ N_i L_i from the first surface to the image plane, and the image-plane data. */
-    private record Path(double sigma, double x, double y, double dx, double dy, double nImage) {
+    private record Path(double sigma, double x, double y, double dirX, double dirY, double nImage) {
     }
 
     private static Path measure(RayPkg pkg, List<PathSeg> path) {
@@ -234,7 +234,7 @@ public class FederProbe {
                 // Feder Eq. 5.13: dSigma = N'(X' dx' + Y' dy') + dPi, with the image-space
                 // direction cosines and index taken on the unperturbed ray.
                 double imageTerm = reference.nImage
-                        * (reference.dx * (plus.x - minus.x) + reference.dy * (plus.y - minus.y))
+                        * (reference.dirX * (plus.x - minus.x) + reference.dirY * (plus.y - minus.y))
                         / (2.0 * h);
                 double fd = dSigma - imageTerm;
                 double relative = analytic == 0.0 ? Double.NaN

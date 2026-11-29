@@ -1335,6 +1335,183 @@ system: the launch-space index in Eq. (6.13), the image-space index in Eq. (6.12
 the outer media are air and glasses come from catalogs — but each would have been a silent
 error rather than a loud one.
 
+### Assessment after stages 1-6
+
+**What is done.** Feder's chain is complete and each link is validated independently, which
+matters more than any single number:
+
+| Link | Validated against |
+| --- | --- |
+| Trace, 1968 §I | nine upstream-verified traces, surface by surface, to rounding |
+| `H`, Eq. (6.10) | invariants: a system that cannot aberrate must give exactly zero |
+| `dPi/dp`, Eq. (6.13) | finite differences, 91 comparisons, step sweep |
+| Recursion, §IV with Tables I-II | finite differences, 354 comparisons, skew rays included |
+| Cumulative matrices, Eqs. (6.8)-(6.9) | the forward form, 131 parameters, 4.6e-14, no differences involved |
+| `dH/dp`, Eq. (6.12) | finite differences of `H`, 120 comparisons, clean `1/h` over four decades |
+
+**What it means.** The cost claim is measured rather than argued: 19x against retracing for a
+130-parameter block, growing with the parameter count.
+
+The caveat is as important as the number. That 19x is for `dH/dp`, and **our goals are not
+`H`**. The contrast goals use a finite reference sphere; `H` is an infinite-sphere measure
+and deliberately a different quantity. The headline figure does not transfer to the
+optimizer as it stands.
+
+The more useful conclusion is that **stage 4 alone already serves the geometric goals**. The
+recursion produces `dy'/dp` and `dz'/dp`, and `GoalSpotDeviation`, `GoalRayAberration`,
+`GoalMTFProxy` and `GoalSpotRMS` are explicit functions of exactly those. None of them needs
+`H` or `dH/dp`. The OPD branch needs `H`; the geometric branch needed only the recursion.
+
+**What is still missing.** Three parameters are refused rather than guessed: the launch-space
+index, the image-space index, and the `r^2` deformation term the 1968 series lacks. None is a
+variable here. Two things do bear on an optimizer:
+
+- `dL/dp` is not carried by the state vector, so the chromatic and mechanical-interference
+  performance numbers cannot yet be differentiated. Table II gives its direct terms and
+  Eq. (6.5) its propagation, so this is plumbing rather than derivation.
+- **The principal ray is assumed fixed.** Eq. (6.12) holds every launch constant, the
+  principal ray included. Our analyses re-aim the chief ray through the stop each iteration,
+  which is a dependence the equation does not describe. The size of that term is unmeasured
+  and is the thing most worth knowing before an analytic Jacobian is trusted in a solve.
+
+### How to use it, as it stands
+
+**Inputs.** The prescription is not sufficient on its own. Three things are needed:
+
+1. **A system.** `FederSystem.fromModel(model, wavelength, start, coefficients)` takes a
+   ray-optics `OpticalModel`, one wavelength, the distance from the start plane to the first
+   surface, and the deformation coefficients per surface — the last because
+   `EvenPolynomial.coefs` is not reachable from outside its own package. The shape of every
+   surface is checked against the model's profile. A system can equally be built by hand
+   from `FederSurface`, which needs no model at all.
+2. **Ray launches**, as a position on the start plane and a direction. For an object at
+   infinity the direction is common to a field and the position is the pupil coordinate.
+   Nothing in the package computes these.
+3. **Two rays that have to be identified in advance.** The **principal ray** must be lane 0
+   for `H`, and must lie in the meridian, since Eq. (6.10) assumes `z_P' = 0`. Finding it
+   means aiming at the stop centre, which the papers do not supply. The **Par ray** is the
+   axial ray at half the semi-aperture, which needs the pupil radius.
+
+So in practice the inputs are the prescription, a wavelength, and — from the paraxial solve
+— the entrance pupil position and radius and the chief-ray aim. `fod.enp_dist`,
+`fod.enp_radius` and `Field.aim_info` supply all three.
+
+**There is no launch layer yet.** Every probe bridges by tracing the ray with our own
+`Trace.trace_safe`, taking its intercept on the first surface and walking back to the start
+plane. That is deliberate for validation — it guarantees the two implementations see the
+same ray — but it is not how the package would be used in anger, and it is the clearest
+gap in usability.
+
+**Outputs.**
+
+| From | What |
+| --- | --- |
+| `FederSystem.trace` | per-surface records: position, direction, unit normal, `alpha`, `xi`, `xi'`, `g`, segment length, `u`, `l`, `f`, `F`; and the ray state at the focal plane |
+| `FederWaveAberration` | the optical path `Sigma`, `H` in system units, the image-space index, the Par focal shift |
+| `FederPathDerivatives` | `dPi/dp` for any of the five parameters |
+| `FederPerturbation` / `FederCumulative` | `(D_p y, D_p z, D_p Y, D_p Z)` at the focal plane |
+| `FederWaveAberrationDerivative` | `dH/dp`, and its three parts separately |
+
+`H` is in system units, so divide by the wavelength in those units for waves.
+
+### H against our own OPD
+
+`H` is a wave aberration and can be plotted as one. Measured against our existing OPD on the
+primary test case, both in waves at 587.6 nm, vignetting off:
+
+```
+field 0.000        H        ours      difference
+  pupil 1.000   -0.55122   -0.55117    -0.00006
+        0.850   -0.56845   -0.56844    -0.00002
+        0.707   -0.30702   -0.30704    +0.00001
+        0.500   -0.10839   -0.10838    -0.00002
+
+field 0.707
+        0.707   +0.53403   +0.53391    +0.00011
+        0.850   +1.81925   +1.81030    +0.00894
+        1.000   +7.32592   +7.26101    +0.06491
+       -0.850   -9.08951   -9.66360    +0.57409
+       -1.000 -104.87898 -135.89582   +31.01684
+```
+
+**They agree to about 1e-5 waves wherever the aberration is small**, and diverge once it is
+large — ratio 1.00 up to a wave or so, 0.94 at nine waves, 0.77 at a hundred. That is the
+finite against the infinite reference sphere behaving exactly as it should: the difference
+is second order in the transverse aberration over the sphere radius, so it vanishes in the
+well-corrected region and dominates outside it.
+
+Two things follow.
+
+**It is a strong cross-validation.** Our OPD is ported upstream code using the
+equally-inclined-chord construction; `H` is Feder's 1957 formulation implemented here from
+the paper. Two independent routes agreeing to 1e-5 waves means neither carries a gross
+error — a more convincing check on our OPD than anything in this document was designed to
+provide.
+
+**And it bears on the contrast goals.** They operate in the small-phase regime, which is
+precisely where the two agree. That makes `dH/dp` a candidate surrogate for the derivative
+of our OPD there, rather than the unrelated quantity it looked like. Agreement in value does
+not prove agreement in derivative, so this is a lead to test, not a conclusion.
+
+### Feder's parameter set, and what else he differentiates
+
+**For `H`, the set is complete.** The 1957 paper states the problem as the derivatives of
+`H` with respect to "the system parameters (c, t, N)". The 1968 paper adds the conic and the
+deformation series, and its Eq. (6.9) and Table II enumerate exactly five columns: `N`, `t`,
+`c`, `K`, `A(j)`. All five are implemented, with the two end-media cases refused for the
+reasons above. Nothing in either paper's treatment of `H` is missing.
+
+**Glass is two continuous parameters, not a catalog choice.** Feder varies the index `N` and
+the dispersion `D = delta N` freely, then keeps them inside the region where real glasses
+exist with a boundary performance number, 1957 §"Glass choice": `N <= 1.9`, and `D` between
+`D_min = 0.0225*N - 0.0262` and `D_max = 0.0785*N - 0.1093`, each violation penalised
+cubically. That is the model-glass approach — optimise a fictitious glass, then substitute
+the nearest real one.
+
+The division of labour is worth noting. `N` is a parameter of `H`, and `dPi/dN = L`.
+**`D` is not a parameter of `H` at all**: it appears only in the chromatic performance
+number, which is Conrady's D-d method, `C = sum D*L - sum D*L_P`, so
+
+```
+dC/dD = L - L_P
+```
+
+the difference of ray lengths in that medium. No recursion is involved. Our optimizer picks
+glasses from catalogs rather than varying them, so this is a capability Feder's scheme has
+and ours does not, rather than a gap in what is implemented.
+
+**The other performance numbers are differentiated too, and from quantities we already
+have.** This is the useful part, because it reaches the constraints our optimizer does use:
+
+| Performance number | Derivative | Needs |
+| --- | --- | --- |
+| Focal length, `f' = -y0/Y'` on the Par ray | `df'/f' = -dY'/Y'` | the Par ray's `dY'/dp` |
+| Distortion, `E = F'/f' - 1`, `F' = y_P'*X0/Y0` | `dE = (1+E)*(dF'/F' - df'/f')`, `dF'/F' = [dy_P' + (Y_P'/X_P')*dl']/y_P'` | the principal ray's `dy_P'/dp` |
+| Chromatic, `C = sum D*L - sum D*L_P` | `dC = sum D*dL - sum D*dL_P` | `dL/dp`, Table II's `L` row |
+| Mechanical interference, `N*L >= delta` | `d(phi_B) = -3*N*(delta - N*L)^2*dL/w^3` | the same `dL/dp` |
+
+Every one of those is the recursion's output or one row of Table II away from it. In
+particular a focal-length constraint costs almost nothing beyond what stage 4 produces —
+though note it is the sine-condition focal length on the Par ray, not the paraxial `efl`
+that `GoalParax` reports. Same role, different quantity.
+
+**Refocusing is reachable after all.** 1957 §"Focal length and distortion" supplies `dl'`
+for the Par rule,
+
+```
+Y'*dl' = (y'/X')*(dY'/Y') - X'*dy'
+```
+
+with `dy'` and `dY'` from the recursion applied to the Par ray. Eq. (53) then gives the
+refocused `dH`. Earlier notes here described refocusing as unimplemented and implied it
+needed something not available; it needs only this and the recursion.
+
+**What is not differentiated anywhere in the three papers:** `dL/dp` itself is listed in
+Table II as a row but is not carried by the state vector of Eq. (6.3), so the three
+performance numbers above that need it would require adding it — a fifth component, or a
+separate scalar recursion. That is the one piece of plumbing the table implies and the
+recursion as published does not provide.
+
 ### Response to the stages 1-4 review
 
 All three findings were reproduced and fixed. Each was a case where the trace and every

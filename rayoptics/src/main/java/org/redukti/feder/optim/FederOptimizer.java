@@ -137,6 +137,11 @@ public final class FederOptimizer {
     public record Result(FederSystem system, double[] coordinates, double[] residuals, int status) {
     }
 
+    /** Evaluates the weighted residuals without constructing the Jacobian. */
+    public double[] residuals(double[] coordinates) {
+        return requireTrace(coordinates).residuals();
+    }
+
     /** Evaluates the analytic Jacobian at an explicit trial point. */
     public Evaluation evaluate(double[] coordinates) {
         Trial trial = requireTrace(coordinates);

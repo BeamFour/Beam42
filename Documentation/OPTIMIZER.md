@@ -1,5 +1,26 @@
 # Beam42 Optimizer
 
+Use `--optimize 6 --optimize-backend feder` to select the analytic backend
+for a supported numbered trial. Feder supports single-configuration
+geometric MTF trials with EFL and f-number anchors and geometry penalties.
+It holds ray launches and aperture membership fixed during the solve and
+reports the weighted sum of squared residuals on those launches. LensTool2
+writes `<specfile>-feder-trial6.txt` and generates its usual RayOptics report.
+RayOptics is the default backend.
+
+The numbered trial supplies the Feder solve grid. To reproduce the
+Noct Nikkor Trial 6 standalone benchmark, add this line to `[trial 6]`:
+
+```text
+goal spot sampling gaussian 12 24
+```
+
+The standalone benchmark uses 12 rings and 24 spokes. A trial without
+a sampling line uses the standard 14-ring, 20-spoke grid. Compare solve
+merits using the same grid and the same residuals. The LensTool2 report
+evaluates the written prescription with its own reporting settings.
+
+
 The Optimizer in Beam42 is not suitable for designing lenses from scratch as it
 lacks global optimization, the ability to assign glasses, and other advanced features.
 Its main use case is to fine tune existing designs.

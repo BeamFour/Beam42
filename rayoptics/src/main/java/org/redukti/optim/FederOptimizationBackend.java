@@ -12,6 +12,7 @@ import org.redukti.feder.optim.FederGoal;
 import org.redukti.feder.optim.FederOptimizer;
 import org.redukti.feder.optim.FederVariable;
 import org.redukti.feder.optim.RayLaunch;
+import org.redukti.spec.Prescription;
 import org.redukti.spec.RayOpticsModelBuilder;
 
 import java.util.ArrayList;
@@ -27,16 +28,54 @@ public final class FederOptimizationBackend {
 
     private FederOptimizationBackend() {}
 
-    public record Setup(FederOptimizer optimizer, List<FederGoal> goals,
-                        SpotAnalysisResult spots, double[] baselineParaxial) {
-        public Setup {
-            goals = List.copyOf(goals);
-            baselineParaxial = baselineParaxial.clone();
+    public static final class Setup {
+        private final FederOptimizer optimizer;
+        private final List<FederGoal> goals;
+        private final SpotAnalysisResult spots;
+        private final double[] baselineParaxial;
+        private final OptimizationProblem problem;
+
+        private Setup(FederOptimizer optimizer, List<FederGoal> goals, SpotAnalysisResult spots,
+                      double[] baselineParaxial, OptimizationProblem problem) {
+            this.optimizer = optimizer;
+            this.goals = List.copyOf(goals);
+            this.spots = spots;
+            this.baselineParaxial = baselineParaxial;
+            this.problem = problem;
         }
 
-        @Override
-        public double[] baselineParaxial() {
-            return baselineParaxial.clone();
+        public FederOptimizer optimizer() { return optimizer; }
+        public List<FederGoal> goals() { return goals; }
+        public SpotAnalysisResult spots() { return spots; }
+        public double[] baselineParaxial() { return baselineParaxial.clone(); }
+        public int variableCount() { return problem.variables().size(); }
+
+        /** Solves the fixed-launch trial and writes the accepted variables to the prescription. */
+        public FederOptimizer.Result solveAndApply(double tolerance) {
+            var result = optimizer.solve(tolerance);
+            if (result.status() <= 0)
+                throw new IllegalStateException("Feder solve failed with status " + result.status());
+
+            Prescription prescription = problem.prescription();
+            for (var variable : problem.variables()) {
+                var surface = prescription._surfaces[variable.surface()];
+                var solved = result.system().surfaces[variable.surface() + 1];
+                switch (variable.kind()) {
+                    case RADIUS -> surface._radius = solved.c == 0.0 ? 0.0 : 1.0 / solved.c;
+                    case THICKNESS -> {
+                        if (surface._thickness_by_scenario == null)
+                            surface._thickness = solved.t;
+                        else
+                            surface._thickness_by_scenario[problem.configuration().scenario] = solved.t;
+                    }
+                    case CONIC -> surface._k = solved.k - 1.0;
+                    case ASPHERIC_COEFFICIENT -> {
+                        int index = variable.coefficient();
+                        surface._coeffs[index] = index <= solved.a.length ? solved.a[index - 1] : 0.0;
+                    }
+                }
+            }
+            return result;
         }
     }
 
@@ -122,7 +161,7 @@ public final class FederOptimizationBackend {
                     fNumber.target(), fNumber.weight()));
         }
         return new Setup(new FederOptimizer(bands, variables, goals), goals, spots,
-                ParaxHelper.asArray(parax.fod));
+                ParaxHelper.asArray(parax.fod), problem);
     }
 
     private static FederVariable variable(OptimizationProblem.Variable variable) {

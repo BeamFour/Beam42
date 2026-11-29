@@ -50,6 +50,21 @@ class OptimizationTrialRunTest {
     }
 
     @Test
+    void federSelectionRequiresANumberAndRejectsUnsupportedTrials(@TempDir Path dir) throws Exception {
+        assertThrows(IllegalArgumentException.class, () ->
+                Args.parseArguments(new String[]{"--optimize-backend", "feder", "--optimize"}));
+        assertThrows(IllegalArgumentException.class, () ->
+                Args.parseArguments(new String[]{"--optimize", "3", "--optimize-backend", "unknown"}));
+        var spec = otus(dir);
+        var arguments = Args.parseArguments(new String[]{"--specfile", spec.toString(),
+                "--optimize", "3", "--optimize-backend", "feder"});
+        var error = assertThrows(IllegalArgumentException.class,
+                () -> LensTool2.runOptimizationTrial(Files.readString(spec), arguments));
+        assertTrue(error.getMessage().contains("geometric MTF"));
+        assertFalse(Files.exists(dir.resolve("otus-feder-trial3.txt")));
+    }
+
+    @Test
     void optimizeTakesAnOptionalTrialNumber() {
         var trial = Args.parseArguments(new String[]{"--specfile", "lens.txt", "--optimize", "2"});
         assertEquals(2, trial.optimize_trial);

@@ -133,10 +133,15 @@ public final class FederOptimizer {
 
     /** Solves the configured goals and returns the accepted system for inspection. */
     public Result solve(double tolerance) {
+        return solve(initialCoordinates(), tolerance);
+    }
+
+    /** Solves from explicit offsets relative to the original geometry. */
+    public Result solve(double[] coordinates, double tolerance) {
         if (!(tolerance > 0.0) || !Double.isFinite(tolerance))
             throw new IllegalArgumentException("solver tolerance must be positive and finite");
         int m = goals.size(), n = variables.size();
-        double[] x = initialCoordinates();
+        double[] x = coordinates.clone();
         Trial initial = requireTrace(x);
         double initialNorm = 0.0;
         for (double residual : initial.residuals())

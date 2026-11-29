@@ -81,8 +81,12 @@ class FederNoctiluxBaselineTest {
     /** Runs the dense sampling assessment outside the routine test suite. */
     public static void main(String[] args) throws Exception {
         if (args.length > 1 || (args.length == 1
-                && !List.of("accepted", "mtf-solve").contains(args[0])))
-            throw new IllegalArgumentException("expected no arguments, accepted, or mtf-solve");
+                && !List.of("accepted", "mtf-solve", "trial3-solve").contains(args[0])))
+            throw new IllegalArgumentException("expected no arguments, accepted, mtf-solve, or trial3-solve");
+        if (args.length == 1 && args[0].equals("trial3-solve")) {
+            solveFullTrialThree();
+            return;
+        }
         var model = model(prescription());
         var accepted = args.length == 0 ? null : solveMonochromaticSpotGoals().system();
         if (args.length == 1 && args[0].equals("mtf-solve")) {
@@ -483,9 +487,118 @@ class FederNoctiluxBaselineTest {
         return Math.hypot(cosine, sine) / weight;
     }
 
-    @Test
-    void polychromaticTrialThreeGoalsMatchRayOpticsIntercepts() throws Exception {
-        var baseline = baseline();
+    private record PolyTrial(List<FederOptimizer.Wavelength> bands, List<FederGoal> goals) {
+    }
+
+    private record FullTrial(FederOptimizer optimizer, List<FederGoal> goals) {
+    }
+
+    private static FullTrial fullTrial(Baseline baseline) {
+        var prescription = baseline.prescription();
+        // The old merit uses micrometres for RMS and fractions for MTF.
+        var poly = polyTrial(baseline, 1e6);
+        var system = poly.bands().get(0).system();
+        var variables = new ArrayList<FederVariable>();
+        for (int i = 0; i < prescription._surfaces.length; i++) {
+            var surface = prescription._surfaces[i];
+            if (!surface.is_aperture_stop() && !surface.is_field_stop() && surface._radius != 0.0)
+                variables.add(new FederVariable(new FederPerturbation.Curvature(i + 1), 1e-3));
+        }
+        for (int surface : new int[]{1, 11}) {
+            assertTrue(prescription._surfaces[surface - 1].is_aspheric());
+            variables.add(new FederVariable(new FederPerturbation.Conic(surface), 1.0));
+            double[] scales = {1e-6, 1e-9, 1e-11, 1e-14};
+            for (int i = 0; i < scales.length; i++)
+                variables.add(new FederVariable(new FederPerturbation.Deformation(surface, i + 2), scales[i]));
+        }
+        assertEquals(20, variables.size());
+
+        var goals = new ArrayList<>(poly.goals());
+        var parax = baseline.model().optical_spec.parax_data;
+        int stop = baseline.model().seq_model.stop_surface;
+        goals.add(new FederGoal.EffectiveFocalLength(prescription._focal_length, 1.0));
+        goals.add(new FederGoal.FNumber(stop, Math.abs(parax.ax_ray.get(stop).ht), prescription._fno, 1.0));
+        for (int i = 1; i < prescription._surfaces.length; i++) {
+            double height = 0.5 * Math.min(prescription._surfaces[i - 1].get_diameter_by_scenario(0),
+                    prescription._surfaces[i].get_diameter_by_scenario(0));
+            double gap = FederGoal.EdgeGap.gapAt(system, i, height);
+            if (height > 0.0 && Double.isFinite(gap) && gap > 0.0)
+                goals.add(FederGoal.EdgeGap.anchored(system, i, height, 1.0));
+        }
+        return new FullTrial(new FederOptimizer(poly.bands(), variables, goals), List.copyOf(goals));
+    }
+
+    private static void solveFullTrialThree() throws Exception {
+        var seed = fullTrial(baseline());
+        var warm = solveFullTrial(seed, 6, seed.optimizer().initialCoordinates(), 1e-5);
+        // Give the denser solves some room to step from the coarse geometry.
+        double[] restart = Arrays.stream(warm.coordinates()).map(value -> 0.98 * value).toArray();
+        var coarse = fullTrial(baseline(24, 48));
+        var first = solveFullTrial(coarse, 24, restart, 1e-3);
+        var dense = fullTrial(baseline(36, 72));
+        var second = solveFullTrial(dense, 36, restart, 1e-3);
+        var replay = fullTrial(baseline(48, 96));
+        var optimizer = replay.optimizer();
+        var start = optimizer.evaluate(optimizer.initialCoordinates()).residuals();
+        var warmReplay = optimizer.evaluate(warm.coordinates()).residuals();
+        var firstReplay = optimizer.evaluate(first.coordinates()).residuals();
+        var secondReplay = optimizer.evaluate(second.coordinates()).residuals();
+        System.out.printf(Locale.ROOT, "48x96 merit start=%.8f, 6x12 solution=%.8f, 24x48 solution=%.8f, 36x72 solution=%.8f%n",
+                squaredNorm(start), squaredNorm(warmReplay), squaredNorm(firstReplay), squaredNorm(secondReplay));
+        assertTrue(squaredNorm(firstReplay) < squaredNorm(start));
+        assertTrue(squaredNorm(secondReplay) < squaredNorm(start));
+        System.out.printf(Locale.ROOT, "48x96 minimum edge gaps: 6x12=%.8f, 24x48=%.8f, 36x72=%.8f mm%n",
+                minimumEdgeGap(replay.goals(), warmReplay), minimumEdgeGap(replay.goals(), firstReplay),
+                minimumEdgeGap(replay.goals(), secondReplay));
+        for (double fraction : new double[]{0.80, 0.85, 0.90, 0.95}) {
+            double[] point = Arrays.stream(warm.coordinates()).map(value -> fraction * value).toArray();
+            double[] residuals = optimizer.evaluate(point).residuals();
+            System.out.printf(Locale.ROOT, "48x96 coarse step fraction %.2f merit=%.8f min edge gap=%.8f mm%n",
+                    fraction, squaredNorm(residuals), minimumEdgeGap(replay.goals(), residuals));
+        }
+        double mtfDifference = 0.0;
+        for (int row = 0; row < replay.goals().size(); row++) {
+            var goal = replay.goals().get(row);
+            double value = goal.target() + secondReplay[row] / Math.sqrt(goal.weight());
+            if (goal instanceof FederGoal.GeometricMtf) {
+                mtfDifference = Math.max(mtfDifference, Math.abs(secondReplay[row] - firstReplay[row]));
+            }
+            System.out.printf(Locale.ROOT, "row %d accepted=%.8f target=%.8f%n", row, value, goal.target());
+        }
+        System.out.printf(Locale.ROOT, "48x96 replay maximum MTF difference between solutions=%g%n", mtfDifference);
+    }
+
+    private static double minimumEdgeGap(List<FederGoal> goals, double[] residuals) {
+        double minimum = Double.POSITIVE_INFINITY;
+        for (int row = 0; row < goals.size(); row++) {
+            if (goals.get(row) instanceof FederGoal.EdgeGap gap)
+                minimum = Math.min(minimum, gap.target() + residuals[row] / Math.sqrt(gap.weight()));
+        }
+        return minimum;
+    }
+
+    private static FederOptimizer.Result solveFullTrial(FullTrial trial, int rings,
+                                                        double[] start, double tolerance) {
+        var optimizer = trial.optimizer();
+        var before = optimizer.evaluate(start).residuals();
+        System.out.printf(Locale.ROOT, "Starting %dx%d full solve, initial merit=%.8f%n",
+                rings, 2 * rings, squaredNorm(before));
+        long started = System.nanoTime();
+        var result = optimizer.solve(start, tolerance);
+        System.out.printf(Locale.ROOT, "%dx%d full solve rows=%d status=%d seconds=%.3f merit=%.8f -> %.8f%n",
+                rings, 2 * rings, before.length, result.status(), (System.nanoTime() - started) / 1e9,
+                squaredNorm(before), squaredNorm(result.residuals()));
+        System.out.println("coordinates=" + Arrays.toString(result.coordinates()));
+        assertTrue(result.status() >= 1 && result.status() <= 5, "MINPACK status " + result.status());
+        // Status 2 can report a step below tolerance even when no point was accepted.
+        assertTrue(squaredNorm(result.residuals()) <= squaredNorm(before));
+        double initialError = checkJacobian(optimizer, start, 1e-6, 5e-4);
+        double acceptedError = checkJacobian(optimizer, result.coordinates(), 1e-6, 5e-4);
+        System.out.printf(Locale.ROOT, "Jacobian max errors start=%g accepted=%g%n", initialError, acceptedError);
+        return result;
+    }
+
+    private static PolyTrial polyTrial(Baseline baseline, double rmsWeight) {
         var model = baseline.model();
         var analysis = baseline.analysis();
         double reference = model.seq_model.central_wavelength();
@@ -524,13 +637,22 @@ class FederNoctiluxBaselineTest {
         var goals = new ArrayList<FederGoal>();
         for (int field = 0; field < FIELDS.length; field++) {
             goals.add(new FederGoal.SpotRms(rmsSamples.get(field), centroidSamples.get(field),
-                    RMS_TARGETS[field] / 1000.0, 1.0));
+                    RMS_TARGETS[field] / 1000.0, rmsWeight));
             for (int i = 0; i < 4; i++)
                 goals.add(new FederGoal.GeometricMtf(mtfSamples.get(field),
                         i % 2 == 0 ? FederGoal.Axis.Z : FederGoal.Axis.Y,
                         i < 2 ? 10 : 20, MTF_TARGETS[i][field] / 100.0, 1.0));
         }
-        var optimizer = new FederOptimizer(bands, trialVariables(), goals);
+        return new PolyTrial(bands, goals);
+    }
+
+    @Test
+    void polychromaticTrialThreeGoalsMatchRayOpticsIntercepts() throws Exception {
+        var baseline = baseline();
+        var analysis = baseline.analysis();
+        var trial = polyTrial(baseline, 1.0);
+        var goals = trial.goals();
+        var optimizer = new FederOptimizer(trial.bands(), trialVariables(), goals);
         var start = optimizer.initialCoordinates();
         var values = optimizer.evaluate(start).residuals();
         var histogram = analysis.computeMTFs(new int[]{10, 20});

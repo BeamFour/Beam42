@@ -1216,7 +1216,8 @@ residuals, solver coordinates and status. The starting prescription is left
 intact. The image plane moves only if its preceding separation is a variable.
 A trial with a failed trace receives a penalty. The solve keeps the chosen
 sample set and does not recompute aperture clipping, aiming or vignetting.
-Contrast, polychromatic goals and prescription writeback are future work.
+Contrast and prescription writeback are future work. Polychromatic spot
+RMS and geometric MTF are covered below.
 
 For the 14 mm example at field 0.700, the eleven aperture-passing rays from the
 3-ring, 4-spoke pattern gave a starting weighted RMS of 2.02079 micrometres in
@@ -1567,6 +1568,63 @@ was `0.2228` from 6×12 to 24×48 and `0.0492` from 24×48 to 36×72.
 The 6×12 pattern remains useful for checking values and derivatives on
 identical rays. Assess the full solve on a denser pattern and check its
 sensitivity to sample density.
+
+### Step 4: full Trial 3 solve
+
+The `trial3-solve` mode in `FederNoctiluxBaselineTest` runs the combined
+least-squares solve outside the routine test suite. It starts from the
+committed prescription and varies 20 parameters. Ten are curvatures
+(Feder surfaces 1–5 and 7–11), with a step scale of `1e-3 mm^-1` per solver
+coordinate. The remaining ten are the conic and `A(2)` through `A(5)`
+on Feder surfaces 1 and 11. The conic scale is 1 and the coefficient
+scales are `1e-6`, `1e-9`, `1e-11` and `1e-14`, the reciprocals of
+the Trial 3 prescription scales. All axial separations are fixed.
+
+The merit uses the six polychromatic spot RMS targets, 24 polychromatic
+MTF targets, both paraxial anchors and the positive starting edge gaps.
+RMS is computed in millimetres and has weight `1e6` to reproduce the
+old unit-weight residual in micrometres. MTF residuals are fractions.
+The 6×12 solve starts at the original design with tolerance `1e-5`.
+Two independent refinements at 24×48 and 36×72 start at 98% of the
+coarse solution's displacement, both with tolerance `1e-3`. A 24×48
+restart at the full coarse displacement returned status 2 without a
+step. Each solve keeps its own captured launches
+and aperture mask. A 48×96 pattern captured from the original design
+evaluates both refined geometries. All coordinates and targets remain
+relative to the original prescription.
+
+| Solve pattern | Starting merit on solve grid | Returned merit on solve grid | MINPACK status | Returned merit on 48×96 |
+| --- | ---: | ---: | ---: | ---: |
+| 6×12 | 482707.07 | 54.86 | 5 | 51.49 |
+| 24×48 | 76.89 | 59.72 | 2 | 60.49 |
+| 36×72 | 77.14 | 77.14 | 2 | 77.82 |
+
+Merit is the sum of 42 squared residuals. The original design scores
+`475863.49` on 48×96. Status 5 indicates the evaluation limit. Status 2
+indicates the step tolerance, and the 36×72 run returned its restart
+point. The largest MTF difference between the dense outcomes on 48×96
+was `0.0898`. The full Jacobian was checked against central differences
+with step `1e-6`. The largest absolute difference was `1.05e-4`
+in weighted residual units per solver coordinate.
+
+The 36×72 outcome gave 11.36–55.29 µm RMS over the six fields on 48×96,
+with EFL `50.8692 mm` and `f/1.20843`. The minimum gaps at the anchor
+heights were `-0.1389`, `-0.0978` and `-0.0992 mm` for the 6×12, 24×48
+and 36×72 outcomes, respectively. The 36×72 overlap was after surface 8.
+The fractional edge residuals are soft penalties and permit overlap.
+
+| Fraction of coarse displacement | Merit on 48×96 | Minimum gap at anchor heights, mm |
+| --- | ---: | ---: |
+| 0.80 | 5396.96 | 0.2497 |
+| 0.85 | 2495.89 | 0.1541 |
+| 0.90 | 903.48 | 0.0576 |
+| 0.95 | 216.82 | -0.0401 |
+
+The 90% point gives the lowest merit among the tested displacements
+with positive gaps at every anchor height. It is a starting point for
+a geometry-constrained solve. Clearance across the full radial extent
+still needs checking before choosing a prescription for round-trip
+validation. All 33 routine Feder tests passed.
 
 ## Stages 1-4 review
 

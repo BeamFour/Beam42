@@ -80,10 +80,15 @@ class FederNoctiluxBaselineTest {
 
     /** Runs the dense sampling assessment outside the routine test suite. */
     public static void main(String[] args) throws Exception {
-        if (args.length > 1 || (args.length == 1 && !args[0].equals("accepted")))
-            throw new IllegalArgumentException("expected no arguments or accepted");
+        if (args.length > 1 || (args.length == 1
+                && !List.of("accepted", "mtf-solve").contains(args[0])))
+            throw new IllegalArgumentException("expected no arguments, accepted, or mtf-solve");
         var model = model(prescription());
         var accepted = args.length == 0 ? null : solveMonochromaticSpotGoals().system();
+        if (args.length == 1 && args[0].equals("mtf-solve")) {
+            solveMtf(model, accepted);
+            return;
+        }
         var options = new TraceOptions();
         options.check_apertures = true;
         double[] previous = null;
@@ -97,26 +102,7 @@ class FederNoctiluxBaselineTest {
                     for (int i = 0; i < 4; i++)
                         values[4 * field + i] = directMtf(grid, i < 2 ? 10 : 20, i % 2 == 0);
                 } else {
-                    var samples = grid.grid.stream().filter(item -> item.valid).toList();
-                    var rays = new FederRays(samples.size());
-                    for (int i = 0; i < rays.size; i++)
-                        RayLaunch.fromRayOptics(samples.get(i).ray_pkg, START).place(rays, i);
-                    for (int s = 1; s < accepted.surfaces.length; s++)
-                        FederTrace.advance(rays, accepted.surfaces[s - 1], accepted.surfaces[s], null);
-                    assertEquals(rays.size, rays.validCount(), "Accepted design at field " + FIELDS[field]);
-                    double[] weights = samples.stream().mapToDouble(item -> item.weight).toArray();
-                    for (int i = 0; i < 4; i++) {
-                        double[] coordinate = i % 2 == 0 ? rays.z : rays.y;
-                        double frequency = i < 2 ? 10 : 20;
-                        double cosine = 0, sine = 0, weight = 0;
-                        for (int k = 0; k < rays.size; k++) {
-                            double phase = 2 * Math.PI * frequency * coordinate[k];
-                            cosine += weights[k] * Math.cos(phase);
-                            sine += weights[k] * Math.sin(phase);
-                            weight += weights[k];
-                        }
-                        values[4 * field + i] = Math.hypot(cosine, sine) / weight;
-                    }
+                    replayMtf(accepted, grid, field, values);
                 }
             }
             if (previous != null) {
@@ -135,6 +121,92 @@ class FederNoctiluxBaselineTest {
                         worst % 4 < 2 ? 10 : 20, worst % 2 == 0 ? "sag" : "tan");
             }
             previous = values;
+        }
+    }
+
+    private static void solveMtf(OpticalModel model, FederSystem start) {
+        var options = new TraceOptions();
+        options.check_apertures = true;
+        var launches = new ArrayList<RayLaunch>();
+        var goals = new ArrayList<FederGoal>();
+        for (int field = 0; field < FIELDS.length; field++) {
+            var grid = SpotAnalysis.eval_gaussian_quadrature(model, field,
+                    model.optical_spec.wvls.reference_wvl, 36, 72, 0.0, false, options).get(0);
+            var samples = new ArrayList<FederGoal.SpotSample>();
+            for (var item : grid.grid) {
+                if (!item.valid) continue;
+                samples.add(new FederGoal.SpotSample(launches.size(), item.weight));
+                launches.add(RayLaunch.fromRayOptics(item.ray_pkg, START));
+            }
+            for (int i = 0; i < 4; i++)
+                goals.add(new FederGoal.GeometricMtf(samples,
+                        i % 2 == 0 ? FederGoal.Axis.Z : FederGoal.Axis.Y,
+                        i < 2 ? 10 : 20, MTF_TARGETS[i][field] / 100.0, 1.0));
+        }
+        var optimizer = new FederOptimizer(start, launches, trialVariables(), goals);
+        var initial = optimizer.evaluate(optimizer.initialCoordinates());
+        long started = System.nanoTime();
+        var result = optimizer.solve(1e-8);
+        double seconds = (System.nanoTime() - started) / 1e9;
+        System.out.printf(Locale.ROOT,
+                "MTF solve rays=%d status=%d seconds=%.3f merit=%.8f -> %.8f coordinates=%s%n",
+                launches.size(), result.status(), seconds, squaredNorm(initial.residuals()),
+                squaredNorm(result.residuals()), Arrays.toString(result.coordinates()));
+        assertTrue(result.status() >= 1 && result.status() <= 4, "MINPACK status " + result.status());
+        assertTrue(squaredNorm(result.residuals()) < squaredNorm(initial.residuals()));
+        double jacobianError = checkJacobian(optimizer, result.coordinates(), 1e-7, 2e-6);
+        System.out.printf(Locale.ROOT, "accepted Jacobian max error=%g%n", jacobianError);
+
+        double[] before = new double[goals.size()], after = new double[goals.size()];
+        double[] finest = new double[goals.size()];
+        for (int field = 0; field < FIELDS.length; field++) {
+            var dense = SpotAnalysis.eval_gaussian_quadrature(model, field,
+                    model.optical_spec.wvls.reference_wvl, 96, 192, 0.0, false, options).get(0);
+            replayMtf(start, dense, field, before);
+            replayMtf(result.system(), dense, field, after);
+            var finer = SpotAnalysis.eval_gaussian_quadrature(model, field,
+                    model.optical_spec.wvls.reference_wvl, 128, 256, 0.0, false, options).get(0);
+            replayMtf(result.system(), finer, field, finest);
+        }
+        double maxChange = 0.0, maxSolveGridError = 0.0, fineMerit = 0.0;
+        for (int row = 0; row < goals.size(); row++) {
+            double target = goals.get(row).target();
+            maxChange = Math.max(maxChange, Math.abs(finest[row] - after[row]));
+            maxSolveGridError = Math.max(maxSolveGridError,
+                    Math.abs(result.residuals()[row] + target - finest[row]));
+            before[row] -= target;
+            after[row] -= target;
+            fineMerit += Math.pow(finest[row] - target, 2);
+        }
+        System.out.printf(Locale.ROOT, "96x192 merit=%.8f -> %.8f; 128x256 final merit=%.8f;"
+                        + " max 96x192 to 128x256 change=%g; max solve-grid error=%g%n",
+                squaredNorm(before), squaredNorm(after), fineMerit, maxChange, maxSolveGridError);
+        assertTrue(squaredNorm(after) < squaredNorm(before), "dense-grid merit did not improve");
+        for (int field = 0; field < FIELDS.length; field++)
+            System.out.printf(Locale.ROOT, "field %.1f accepted 128x256 MTF=%s%n",
+                    FIELDS[field], Arrays.toString(Arrays.copyOfRange(finest, 4 * field, 4 * field + 4)));
+    }
+
+    private static void replayMtf(FederSystem system, TraceGridByWvl grid, int field, double[] values) {
+        var samples = grid.grid.stream().filter(item -> item.valid).toList();
+        var rays = new FederRays(samples.size());
+        for (int i = 0; i < rays.size; i++)
+            RayLaunch.fromRayOptics(samples.get(i).ray_pkg, START).place(rays, i);
+        for (int s = 1; s < system.surfaces.length; s++)
+            FederTrace.advance(rays, system.surfaces[s - 1], system.surfaces[s], null);
+        assertEquals(rays.size, rays.validCount(), "Replay at field " + FIELDS[field]);
+        double[] weights = samples.stream().mapToDouble(item -> item.weight).toArray();
+        for (int i = 0; i < 4; i++) {
+            double[] coordinate = i % 2 == 0 ? rays.z : rays.y;
+            double frequency = i < 2 ? 10 : 20;
+            double cosine = 0, sine = 0, weight = 0;
+            for (int k = 0; k < rays.size; k++) {
+                double phase = 2 * Math.PI * frequency * coordinate[k];
+                cosine += weights[k] * Math.cos(phase);
+                sine += weights[k] * Math.sin(phase);
+                weight += weights[k];
+            }
+            values[4 * field + i] = Math.hypot(cosine, sine) / weight;
         }
     }
 

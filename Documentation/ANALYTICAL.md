@@ -1446,6 +1446,42 @@ pattern before assessing its merit.
 Run the same dense-sweep entry point with the argument `accepted` and
 the test runtime classpath to reproduce these figures.
 
+### Step 3 follow-up: monochromatic MTF solve
+
+The `mtf-solve` mode starts from the accepted step 2 spot design and
+varies the same four surface parameters. It fits the 24 trial 3 MTF
+targets at unit weight, using 14,894 passing rays from the 36-by-72
+pattern at 587.5618 nm. Aperture checks are applied to the original
+RayOptics prescription when capturing launches. Each evaluation
+uses those launches and weights.
+
+| Evaluation pattern | Starting sum of squares | Accepted sum of squares |
+| --- | ---: | ---: |
+| 36 by 72 | 0.979971 | 0.633270 |
+| 96 by 192 | 0.980073 | 0.632984 |
+| 128 by 256 | | 0.632790 |
+
+MINPACK returned status 1 in 2.3 seconds in one run. The accepted
+Jacobian differed from central differences by at most `7.45e-7`
+per solver coordinate, with step `1e-7`. At the accepted design,
+the largest difference from 128 by 256 was 0.001455 MTF on the solve
+grid and 0.000417 on 96 by 192.
+
+| Field | Sagittal 10 | Tangential 10 | Sagittal 20 | Tangential 20 |
+| --- | ---: | ---: | ---: | ---: |
+| 0.0 | 0.80482 | 0.80482 | 0.48778 | 0.48778 |
+| 0.2 | 0.77755 | 0.72011 | 0.51738 | 0.34889 |
+| 0.4 | 0.64460 | 0.60296 | 0.21182 | 0.30028 |
+| 0.6 | 0.50735 | 0.47364 | 0.04041 | 0.31493 |
+| 0.8 | 0.44653 | 0.46699 | 0.02755 | 0.26999 |
+| 1.0 | 0.44429 | 0.19267 | 0.28069 | 0.09171 |
+
+The table uses the 128-by-256 replay. The reduced target error survives
+the denser sampling check, though several targets remain far away.
+This is an MTF-only solve after the spot warm start. Spot RMS,
+first-order anchors and edge gaps are outside its merit. The replay
+retains the original aiming and aperture mask.
+
 ## Stages 1-4 review
 
 **Recorded** 2026-11-29 01:57 UTC (Europe/London)

@@ -43,11 +43,19 @@ public final class FederSystem {
      * Traces a block of rays through every surface after the start.
      *
      * <p>On entry the rays hold their position relative to surface 0's vertex and their
-     * direction leaving it. On return they hold both at the last surface. The returned list
-     * has one record per surface traced, so {@code records.get(0)} belongs to surface 1.
+     * direction leaving it. On return they hold both at the last surface.
+     *
+     * <p>The returned list is indexed <b>by surface</b>: {@code records.get(i)} belongs to
+     * surface {@code i}, and {@code records.get(0)} holds the launch state, with no
+     * refraction quantities. Keeping the indexing uniform matters because the derivative
+     * recursion is written per surface and an off-by-one there would be invisible in any
+     * result.
      */
     public List<FederTrace.Surface> trace(FederRays rays) {
-        List<FederTrace.Surface> records = new ArrayList<>(surfaceCount());
+        List<FederTrace.Surface> records = new ArrayList<>(surfaces.length);
+        FederTrace.Surface launch = new FederTrace.Surface(rays.size);
+        FederTrace.recordState(rays, launch);
+        records.add(launch);
         for (int i = 1; i < surfaces.length; i++) {
             FederTrace.Surface record = new FederTrace.Surface(rays.size);
             FederTrace.advance(rays, surfaces[i - 1], surfaces[i], record);

@@ -808,6 +808,48 @@ plus secondary. This one has three aspheres, and the rule still improves the axi
 but it is a rule and not a minimisation; Eq. (53) allows `dl'` to be treated as a variable
 instead, which is the option to reach for if focus ever needs to be solved rather than set.
 
+### Stage 3: the local path derivatives
+
+[FederPathDerivatives](../rayoptics/src/main/java/org/redukti/feder/FederPathDerivatives.java)
+implements all five of Eq. (6.13) — curvature, conic, each deformation coefficient,
+separation and index — together with the shared factor `W01 = N0*X0 - N1*X1`. They cost
+nothing beyond the trace that has already run, which is the whole point of §V.
+
+`FederDerivativeProbe` ([rayoptics/src/test/java/org/redukti/examples/FederDerivativeProbe.java](../rayoptics/src/test/java/org/redukti/examples/FederDerivativeProbe.java))
+compares each against a central difference of the same trace on the primary test case,
+across four surfaces — a sphere, a sphere in glass, and two aspheres — and three rays, 91
+comparisons in all, none skipped. The quantity differenced is the path *less* its
+image-plane term, since Eq. (5.13) gives `dSigma = N'*(Y'*dy' + Z'*dz') + dPi` and (6.13)
+predicts `dPi` alone.
+
+| path step | median relative error | worst |
+| --- | --- | --- |
+| 1e-9 mm | 1.3e-05 | 1.2e-04 |
+| 1e-7 mm | 1.6e-07 | 9.8e-07 |
+| 1e-5 mm | 2.0e-09 | 1.0e-05 |
+
+The median scales as `1/h`, which is rounding in the path sum. A wrong expression would sit
+at a step-independent floor instead, so the scaling is the result and the magnitude at any
+one step is not.
+
+Locked as regression tests in `FederPathDerivativesTest`
+([rayoptics/src/test/java/org/redukti/feder/FederPathDerivativesTest.java](../rayoptics/src/test/java/org/redukti/feder/FederPathDerivativesTest.java)),
+on a synthetic conic-plus-deformation singlet so the suite carries no file dependency. One
+of the two tests asserts that the image-plane term is *not* negligible, so the comparison
+cannot pass for the wrong reason: differencing the raw path gives something of the same
+order as the answer and often of the opposite sign.
+
+### What stage 3 does and does not give
+
+`dPi` is still not the derivative of anything the optimizer can use. Eq. (6.12) needs
+`dY'/dp`, `dZ'/dp` and `dy_P'/dp` as well, and the probe obtains the equivalent by
+retracing — the cost this work exists to remove. Stage 4, the perturbation recursion with
+Tables I and II, is what replaces that.
+
+What stage 3 does establish is that the local half is right inside Feder's own trace, for
+every parameter kind including the separation and the index, which the earlier `FederProbe`
+measurement against our trace did not cover.
+
 
 `FederProbe` ([rayoptics/src/test/java/org/redukti/examples/FederProbe.java](../rayoptics/src/test/java/org/redukti/examples/FederProbe.java))
 checks the local path derivative against a finite difference of the *existing* trace on the
@@ -921,7 +963,7 @@ Each stage is independently useful and independently verifiable.
 2. **`H`** — **done**, see *Stage 2: H*. On the infinite sphere with the Par focal plane, as
    published, with `Sigma` accumulated by Eq. (5.1) and the `p0'` term of 1957 Eq. (47) for
    the infinite object.
-3. **The local path derivative**, Eq. (6.13), for profile parameters. Already verified
+3. **The local path derivative**, Eq. (6.13) — **done**, see *Stage 3*. Already verified
    against our trace; re-verify inside the new one, where it is a step rather than a probe.
 4. **The perturbation recursion**, Eqs. (6.1)–(6.9) with Tables I–III, for one variable and
    one surface type, checked against the finite-difference column by step sweep. This is

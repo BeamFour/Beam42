@@ -39,6 +39,10 @@ public final class FederTrace {
      * without being run again.
      */
     public static final class Surface {
+        /** Position at the point of incidence, in this surface's frame, Eq. (1.11). */
+        public final double[] x, y, z;
+        /** Direction cosines leaving this surface, Eq. (1.27). */
+        public final double[] dx, dy, dz;
         /** Unit surface normal at the point of incidence, Eq. (1.16) or (1.22). */
         public final double[] ex, ey, ez;
         /** {@code alpha = eps x Q}, Eq. (6.4); needed by Table I, not by the trace. */
@@ -57,6 +61,12 @@ public final class FederTrace {
         public final int[] iterations;
 
         public Surface(int size) {
+            x = new double[size];
+            y = new double[size];
+            z = new double[size];
+            dx = new double[size];
+            dy = new double[size];
+            dz = new double[size];
             ex = new double[size];
             ey = new double[size];
             ez = new double[size];
@@ -197,6 +207,12 @@ public final class FederTrace {
         rays.dz[i] = dz1;
 
         if (record != null) {
+            record.x[i] = x1;
+            record.y[i] = y1;
+            record.z[i] = z1;
+            record.dx[i] = dx1;
+            record.dy[i] = dy1;
+            record.dz[i] = dz1;
             record.ex[i] = ex;
             record.ey[i] = ey;
             record.ez[i] = ez;
@@ -215,6 +231,24 @@ public final class FederTrace {
             record.iterations[i] = iterations;
         }
         return true;
+    }
+
+    /**
+     * Copies the current position and direction into a record without tracing.
+     *
+     * <p>Used for the starting plane, so that a record exists for every surface including
+     * surface 0. The derivative recursion indexes by surface, and an off-by-one there would
+     * not show up in any result.
+     */
+    public static void recordState(FederRays rays, Surface record) {
+        for (int i = 0; i < rays.size; i++) {
+            record.x[i] = rays.x[i];
+            record.y[i] = rays.y[i];
+            record.z[i] = rays.z[i];
+            record.dx[i] = rays.dx[i];
+            record.dy[i] = rays.dy[i];
+            record.dz[i] = rays.dz[i];
+        }
     }
 
     /** {@code F = 2*A' + c/l}, Eqs. (1.14) and (1.15). */

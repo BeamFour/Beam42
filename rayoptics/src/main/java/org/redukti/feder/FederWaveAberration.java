@@ -53,14 +53,14 @@ public final class FederWaveAberration {
      * {@code Sigma = p0' + sum N_i L_i}, 1957 Eq. (47) and 1968 Eq. (5.1), accumulated from
      * the incoming wavefront to the last surface of the system.
      *
-     * <p>{@code records.get(k)} belongs to surface {@code k + 1}, and the length it holds was
-     * travelled in the space following surface {@code k}, whose index is that surface's.
+     * <p>Records are indexed by surface, so the length held by surface {@code k} was
+     * travelled in the space following surface {@code k - 1}, whose index applies to it.
      */
     public static double opticalPath(FederSystem system, List<FederTrace.Surface> records,
                                      int i, double startTerm) {
         double sigma = startTerm;
-        for (int k = 0; k < records.size(); k++)
-            sigma += system.surfaces[k].n * records.get(k).length[i];
+        for (int k = 1; k < records.size(); k++)
+            sigma += system.surfaces[k - 1].n * records.get(k).length[i];
         return sigma;
     }
 

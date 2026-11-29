@@ -1297,6 +1297,34 @@ anchors even though the trial does not list them explicitly.
    targets separately from absolute improvement, since a target residual
    can increase when a quantity moves past its target.
 
+### Step 1 results: starting prescription and fixed launches
+
+`FederNoctiluxBaselineTest` uses the committed prescription in its infinity
+configuration, with SetPupil, zero added defocus, and physical aperture checks.
+It evaluates the existing spot and geometric MTF analyses, then captures
+each transmitted sample's launch and replays it in Feder at the same
+wavelength. This step evaluates the starting design without running a solve.
+
+The wavelengths are 587.5618, 486.1327 and 656.2725 nm, with equal weights.
+SetPupil gives a working f-number of 1.23438 and the paraxial EFL is
+52.89876 mm. The edge-gap anchors have zero residual at the starting geometry.
+
+| Field | Passing samples by wavelength, out of 72 | RMS, µm | RMS minus target, µm | MTF residuals at 10 sag / tan | MTF residuals at 20 sag / tan |
+| --- | --- | ---: | ---: | --- | --- |
+| 0.0 | 72 / 72 / 72 | 269.36 | +259.36 | -0.75561 / -0.75561 | -0.41761 / -0.41761 |
+| 0.2 | 72 / 72 / 72 | 274.73 | +264.73 | -0.77365 / -0.51093 | -0.24037 / -0.16287 |
+| 0.4 | 72 / 72 / 72 | 278.27 | +258.27 | -0.59668 / -0.43666 | -0.22630 / -0.22778 |
+| 0.6 | 72 / 72 / 72 | 296.83 | +266.83 | -0.53839 / -0.39848 | -0.34152 / +0.02240 |
+| 0.8 | 68 / 68 / 68 | 370.40 | +325.40 | -0.42425 / -0.51634 | -0.19390 / -0.20168 |
+| 1.0 | 66 / 63 / 66 | 368.67 | +318.67 | -0.26728 / -0.33096 | -0.18224 / -0.06537 |
+
+The table uses the existing polychromatic spot and MTF values. Maximum
+transverse intercept disagreement was 2.65e-13 mm across the 1,263 passing
+rays. The starting RMS is well above all six targets, and the aperture
+checks remove samples at fields 0.8 and 1.0. Use those captured subsets
+when comparing fixed-launch runs. Step 2 starts with the 587.5618 nm
+launches and compares monochromatic RMS on those same rays.
+
 ## Stages 1-4 review
 
 **Recorded** 2026-11-29 01:57 UTC (Europe/London)

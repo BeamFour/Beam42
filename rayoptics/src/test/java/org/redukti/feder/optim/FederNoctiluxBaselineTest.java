@@ -1,0 +1,102 @@
+// This code is part of Beam42 project (https://github.com/BeamFour/Beam42)
+// Copyright 2025-2026 by Dibyendu Majumdar
+// License GPL v3
+package org.redukti.feder.optim;
+
+import org.junit.jupiter.api.Test;
+import org.redukti.analysis.SpotAnalysis;
+import org.redukti.analysis.SpotOptions;
+import org.redukti.feder.FederRays;
+import org.redukti.feder.FederSystem;
+import org.redukti.importers.obench.OpticalBenchDataImporter;
+import org.redukti.spec.Prescription;
+import org.redukti.spec.RayOpticsModelBuilder;
+import org.redukti.spec.VigType;
+
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.Locale;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class FederNoctiluxBaselineTest {
+    private static final String LENS = "Examples/jfotoptix/leica-m-noctilux-50mm-f1.2/"
+            + "US003459468_Example01.txt";
+    private static final double START = 10.0;
+    private static final double[] FIELDS = {0, 0.2, 0.4, 0.6, 0.8, 1};
+    private static final double[] RMS_TARGETS = {10, 10, 20, 30, 45, 50};
+    // Trial 3, sagittal and tangential at 10, then at 20 cycles/mm.
+    private static final int[][] MTF_TARGETS = {
+            {81, 80, 75, 75, 60, 40}, {81, 60, 55, 65, 60, 40},
+            {52, 40, 40, 40, 45, 25}, {52, 30, 25, 10, 34, 20}
+    };
+
+    @Test
+    void captureTrialThreeBaseline() throws Exception {
+        var specs = new OpticalBenchDataImporter.LensSpecifications();
+        Path root = Path.of(System.getProperty("maven.multiModuleProjectDirectory",
+                System.getProperty("user.dir")));
+        if (!root.resolve(LENS).toFile().isFile())
+            root = root.resolve("..");
+        specs.parse_file(root.resolve(LENS).toString());
+        var prescription = Prescription.build_prescription(specs, true);
+        var model = new RayOpticsModelBuilder(prescription)
+                .build_optical_model(true, FIELDS, false, VigType.SetPupil, true, 0);
+        assertEquals(0.0, model.optical_spec.defocus().get_focus());
+        var analysis = SpotAnalysis.eval(model, new SpotOptions().use_gaussian_quadrature()
+                .num_rings(6).num_spokes(12).append_failed_rays(true).check_apertures(true));
+        var mtf = analysis.computeMTFs(new int[]{10, 20});
+        var fod = model.optical_spec.parax_data.fod;
+        System.out.printf(Locale.ROOT, "wavelengths=%s weights=%s pupil=%s EFL=%.9f f/#=%.9f%n",
+                Arrays.toString(prescription._wvls), Arrays.toString(prescription._wts),
+                model.optical_spec.pupil.value, fod.efl, fod.fno);
+
+        double[][] coefficients = new double[model.seq_model.get_num_surfaces()][];
+        for (int i = 0; i < prescription._surface_list.size(); i++) {
+            var surface = prescription._surface_list.get(i);
+            if (surface.is_aspheric())
+                coefficients[i + 1] = surface.get_aspheric_coeffs();
+        }
+        double maxError = 0.0;
+        for (int field = 0; field < FIELDS.length; field++) {
+            var spot = analysis.spot_results.get(field);
+            int[] counts = new int[spot.trace_results.size()];
+            for (int w = 0; w < counts.length; w++) {
+                var grid = spot.trace_results.get(w);
+                assertEquals(72, grid.grid.size());
+                var samples = grid.grid.stream().filter(item -> item.valid).toList();
+                counts[w] = samples.size();
+                assertTrue(!samples.isEmpty());
+                var launches = samples.stream()
+                        .map(item -> RayLaunch.fromRayOptics(item.ray_pkg, START)).toList();
+                var rays = new FederRays(launches.size());
+                for (int i = 0; i < launches.size(); i++) {
+                    assertTrue(samples.get(i).weight > 0.0);
+                    launches.get(i).place(rays, i);
+                }
+                FederSystem.fromModel(model, grid.wvl, START, coefficients).trace(rays);
+                assertEquals(rays.size, rays.validCount());
+                for (int i = 0; i < rays.size; i++) {
+                    var segments = samples.get(i).ray_pkg.ray;
+                    var point = segments.get(segments.size() - 1).p;
+                    double error = Math.hypot(point.y - rays.y[i], point.x - rays.z[i]);
+                    assertTrue(error < 1e-9, "field " + field + ", wavelength " + grid.wvl
+                            + ", sample " + i + ": " + error);
+                    maxError = Math.max(maxError, error);
+                }
+            }
+            double rms = spot.get_mean_radius();
+            double[] mtfResiduals = {mtf[0].sag_mtf_by_field[field], mtf[0].tan_mtf_by_field[field],
+                    mtf[1].sag_mtf_by_field[field], mtf[1].tan_mtf_by_field[field]};
+            for (int i = 0; i < mtfResiduals.length; i++) {
+                assertTrue(Double.isFinite(mtfResiduals[i]));
+                mtfResiduals[i] -= MTF_TARGETS[i][field] / 100.0;
+            }
+            assertTrue(Double.isFinite(rms));
+            System.out.printf(Locale.ROOT, "field=%.1f counts=%s RMS=%.5f residual=%+.5f MTF residuals=%s%n",
+                    FIELDS[field], Arrays.toString(counts), rms, rms - RMS_TARGETS[field],
+                    Arrays.toString(mtfResiduals));
+        }
+        System.out.printf(Locale.ROOT, "max intercept error=%.6g mm%n", maxError);
+    }
+}

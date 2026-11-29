@@ -1535,8 +1535,38 @@ targets of `50 mm` and `f/1.2`. The stop is surface 6 and the
 captured marginal height is `12.580155047 mm`. At a perturbed trial,
 the maximum absolute Jacobian error against central differences was
 `1.06e-6` per solver coordinate across all rows. All 32 Feder tests
-passed. Polychromatic image-quality goals are the next step toward the
-full trial solve.
+passed.
+
+### Step 3 follow-up: polychromatic image-quality goals
+
+The optimizer traces one fixed launch block per wavelength with common
+trial geometry and the wavelength's own refractive indices. Goal ray indices
+run consecutively through the blocks. The first block supplies the
+paraxial anchors and the system returned by the solver. Multi-wavelength
+index variables would require a dispersion model.
+
+For spot RMS, use the reference-wavelength subset to compute the centroid
+at each trial, then accumulate the squared distances of all transmitted
+samples with their original pupil weights. The Jacobian includes the
+motion of the reference centroid. For geometric MTF, normalize the pupil
+weights within each wavelength and use equal spectral weights, matching
+the current RayOptics histogram calculation. Sum the complex OTFs about a
+common origin and take the magnitude after summation. This preserves lateral
+colour in both metrics.
+
+The Trial 3 test uses all 1,263 transmitted launches across three wavelengths
+and six fields. The largest starting RMS difference from RayOptics was
+`3.17e-15 mm`. Direct MTF agreed with a separate complex sum on RayOptics
+intercepts within `3.36e-13`. The largest difference from the histogram/FFT
+MTF was `0.0451` in MTF fraction. Across the 30 RMS and MTF rows, the
+largest absolute Jacobian errors against central differences were
+`9.31e-7` at the start and `1.28e-6` at a perturbed point.
+
+On the RayOptics intercepts, the maximum direct polychromatic MTF change
+was `0.2228` from 6×12 to 24×48 and `0.0492` from 24×48 to 36×72.
+The 6×12 pattern remains useful for checking values and derivatives on
+identical rays. Assess the full solve on a denser pattern and check its
+sensitivity to sample density.
 
 ## Stages 1-4 review
 

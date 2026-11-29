@@ -23,14 +23,21 @@ public sealed interface FederGoal permits FederGoal.SpotRms, FederGoal.RayAberra
     }
 
     /**
-     * Weighted RMS about the spot centroid. Each sample identifies a fixed launch
-     * in the same field. The centroid is recomputed at every trial.
+     * Weighted RMS about a centroid recomputed at every trial. All samples identify
+     * fixed launches in one field. For a polychromatic spot, the centroid samples
+     * can be the reference-wavelength subset.
      */
-    record SpotRms(List<SpotSample> samples, double target, double weight) implements FederGoal {
+    record SpotRms(List<SpotSample> samples, List<SpotSample> centroidSamples,
+                   double target, double weight) implements FederGoal {
+        public SpotRms(List<SpotSample> samples, double target, double weight) {
+            this(samples, samples, target, weight);
+        }
+
         public SpotRms {
             samples = List.copyOf(samples);
-            if (samples.size() < 2 || target < 0.0)
-                throw new IllegalArgumentException("spot RMS requires at least two samples and a nonnegative target");
+            centroidSamples = List.copyOf(centroidSamples);
+            if (samples.size() < 2 || centroidSamples.isEmpty() || target < 0.0)
+                throw new IllegalArgumentException("spot RMS requires spot samples, centroid samples and a nonnegative target");
             validateGoal(target, weight);
         }
     }
@@ -45,7 +52,12 @@ public sealed interface FederGoal permits FederGoal.SpotRms, FederGoal.RayAberra
         }
     }
 
-    /** Direct weighted geometric MTF at a frequency in cycles per system unit. */
+    /**
+     * Direct weighted geometric MTF at a frequency in cycles per system unit.
+     * Samples may span wavelengths. For a weighted blend of normalized monochromatic
+     * OTFs, divide the pupil weights by their sum in each band and multiply by the
+     * desired spectral weight. One common origin preserves relative wavelength shifts.
+     */
     record GeometricMtf(List<SpotSample> samples, Axis axis, double frequency,
                         double target, double weight) implements FederGoal {
         public GeometricMtf {

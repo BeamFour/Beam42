@@ -11,44 +11,62 @@ import org.redukti.feder.FederSystem;
 import org.redukti.feder.FederTrace;
 import org.redukti.mathlib.MinPack;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 
 /**
- * Single-wavelength least squares with fixed launches and analytic Feder derivatives.
- * Launch indices can identify rays from multiple fields. Each goal selects its own rays.
+ * Least squares with fixed launches and analytic Feder derivatives.
+ * Launch indices enumerate the wavelength blocks in order, then the rays within each block.
  */
 public final class FederOptimizer {
-    private final FederSurface[] baseline;
-    private final List<RayLaunch> launches;
+    private final List<Wavelength> wavelengths;
+    private final int rayCount;
     private final List<FederVariable> variables;
     private final List<FederGoal> goals;
 
     public FederOptimizer(FederSystem system, List<RayLaunch> launches,
                           List<FederVariable> variables, List<FederGoal> goals) {
-        this.launches = List.copyOf(launches);
+        this(List.of(new Wavelength(system, launches)), variables, goals);
+    }
+
+    /** One index set and its fixed launches. All wavelength blocks share the same geometry. */
+    public record Wavelength(FederSystem system, List<RayLaunch> launches) {
+        public Wavelength {
+            launches = List.copyOf(launches);
+            if (launches.isEmpty())
+                throw new IllegalArgumentException("each wavelength requires fixed launches");
+        }
+    }
+
+    /** The first block is the reference wavelength for paraxial goals and the solve result. */
+    public FederOptimizer(List<Wavelength> wavelengths, List<FederVariable> variables,
+                          List<FederGoal> goals) {
+        this.wavelengths = wavelengths.stream()
+                .map(w -> new Wavelength(copySystem(w.system()), w.launches())).toList();
+        rayCount = this.wavelengths.stream().mapToInt(w -> w.launches().size()).sum();
         this.variables = List.copyOf(variables);
         this.goals = List.copyOf(goals);
-        if (launches.isEmpty() || variables.isEmpty() || goals.size() < variables.size())
+        if (this.wavelengths.isEmpty() || variables.isEmpty() || goals.size() < variables.size())
             throw new IllegalArgumentException("provide launches and at least as many goals as variables");
-        baseline = Arrays.stream(system.surfaces)
-                .map(s -> new FederSurface(s.c, s.k, s.a, s.t, s.n))
-                .toArray(FederSurface[]::new);
+        var baseline = this.wavelengths.get(0).system().surfaces;
         int image = baseline.length - 1;
-        if (baseline[0].c != 0 || baseline[0].a.length != 0
-                || baseline[image].c != 0 || baseline[image].a.length != 0
-                || baseline[image].n != baseline[image - 1].n)
-            throw new IllegalArgumentException("the first and last surfaces must be locating planes");
+        for (Wavelength wavelength : this.wavelengths)
+            validateGeometry(baseline, wavelength.system().surfaces);
         var parameters = new HashSet<>();
         for (FederVariable variable : this.variables) {
             variable.validate(image);
+            if (this.wavelengths.size() > 1 && variable.parameter() instanceof FederPerturbation.Index)
+                throw new IllegalArgumentException("multi-wavelength index variables require a dispersion model");
             if (!parameters.add(variable.parameter()))
                 throw new IllegalArgumentException("duplicate optimization parameter: " + variable.parameter());
         }
         for (FederGoal goal : this.goals) {
             if (goal instanceof FederGoal.SpotRms spot) {
                 for (var sample : spot.samples())
+                    checkRay(sample.ray());
+                for (var sample : spot.centroidSamples())
                     checkRay(sample.ray());
             } else if (goal instanceof FederGoal.GeometricMtf mtf) {
                 for (var sample : mtf.samples())
@@ -66,8 +84,30 @@ public final class FederOptimizer {
         }
     }
 
+    private static void validateGeometry(FederSurface[] reference, FederSurface[] surfaces) {
+        int image = surfaces.length - 1;
+        if (surfaces.length != reference.length)
+            throw new IllegalArgumentException("wavelength blocks must share geometry");
+        if (surfaces[0].c != 0 || surfaces[0].a.length != 0
+                || surfaces[image].c != 0 || surfaces[image].a.length != 0
+                || surfaces[image].n != surfaces[image - 1].n)
+            throw new IllegalArgumentException("the first and last surfaces must be locating planes");
+        for (int i = 0; i <= image; i++) {
+            var a = reference[i];
+            var b = surfaces[i];
+            if (a.c != b.c || a.k != b.k || a.t != b.t || !Arrays.equals(a.a, b.a))
+                throw new IllegalArgumentException("wavelength blocks must share geometry");
+        }
+    }
+
+    private static FederSystem copySystem(FederSystem system) {
+        return new FederSystem(Arrays.stream(system.surfaces)
+                .map(s -> new FederSurface(s.c, s.k, s.a, s.t, s.n))
+                .toArray(FederSurface[]::new));
+    }
+
     private void checkRay(int ray) {
-        if (ray >= launches.size())
+        if (ray >= rayCount)
             throw new IllegalArgumentException("goal ray is outside the launch list: " + ray);
     }
 
@@ -147,14 +187,17 @@ public final class FederOptimizer {
         int status = MinPack.lmder1(function, m, n, x, fvec, fjac, m, tolerance,
                 new int[n], workspace, workspace.length);
         Trial accepted = requireTrace(x);
-        FederSurface[] surfaces = Arrays.stream(accepted.system().surfaces)
-                .map(s -> new FederSurface(s.c, s.k, s.a, s.t, s.n))
-                .toArray(FederSurface[]::new);
-        return new Result(new FederSystem(surfaces), x, accepted.residuals(), status);
+        return new Result(copySystem(accepted.system()), x, accepted.residuals(), status);
     }
 
-    private record Trial(FederSystem system, FederRays rays, List<FederTrace.Surface> records,
-                         double[] residuals) {
+    private record TraceBlock(FederSystem system, int offset, int count,
+                              List<FederTrace.Surface> records) {
+    }
+
+    private record Intercepts(double[] y, double[] z) {
+    }
+
+    private record Trial(FederSystem system, Intercepts rays, List<TraceBlock> blocks, double[] residuals) {
     }
 
     private Trial requireTrace(double[] coordinates) {
@@ -167,6 +210,36 @@ public final class FederOptimizer {
     private Trial trace(double[] coordinates) {
         if (coordinates.length != variables.size())
             throw new IllegalArgumentException("wrong number of solver coordinates");
+        var intercepts = new Intercepts(new double[rayCount], new double[rayCount]);
+        var blocks = new ArrayList<TraceBlock>(wavelengths.size());
+        int offset = 0;
+        for (Wavelength wavelength : wavelengths) {
+            FederSystem system = trialSystem(wavelength.system().surfaces, coordinates);
+            if (system == null)
+                return null;
+            var launches = wavelength.launches();
+            var rays = new FederRays(launches.size());
+            for (int i = 0; i < rays.size; i++)
+                launches.get(i).place(rays, i);
+            var records = system.trace(rays);
+            for (int i = 0; i < rays.size; i++) {
+                if (!rays.valid[i] || !Double.isFinite(rays.y[i]) || !Double.isFinite(rays.z[i]))
+                    return null;
+            }
+            System.arraycopy(rays.y, 0, intercepts.y, offset, rays.size);
+            System.arraycopy(rays.z, 0, intercepts.z, offset, rays.size);
+            blocks.add(new TraceBlock(system, offset, rays.size, records));
+            offset += rays.size;
+        }
+        FederSystem reference = blocks.get(0).system();
+        double[] residuals = residuals(reference, intercepts);
+        for (double residual : residuals)
+            if (!Double.isFinite(residual))
+                return null;
+        return new Trial(reference, intercepts, blocks, residuals);
+    }
+
+    private FederSystem trialSystem(FederSurface[] baseline, double[] coordinates) {
         FederSurface[] surfaces = baseline.clone();
         for (int j = 0; j < coordinates.length; j++) {
             FederVariable variable = variables.get(j);
@@ -177,23 +250,10 @@ public final class FederOptimizer {
                 return null;
             surfaces[s] = variable.withValue(surfaces[s], value);
         }
-        FederSystem system = new FederSystem(surfaces);
-        FederRays rays = new FederRays(launches.size());
-        for (int i = 0; i < launches.size(); i++)
-            launches.get(i).place(rays, i);
-        var records = system.trace(rays);
-        for (int i = 0; i < rays.size; i++) {
-            if (!rays.valid[i] || !Double.isFinite(rays.y[i]) || !Double.isFinite(rays.z[i]))
-                return null;
-        }
-        double[] residuals = residuals(system, rays);
-        for (double residual : residuals)
-            if (!Double.isFinite(residual))
-                return null;
-        return new Trial(system, rays, records, residuals);
+        return new FederSystem(surfaces);
     }
 
-    private double[] residuals(FederSystem system, FederRays rays) {
+    private double[] residuals(FederSystem system, Intercepts rays) {
         double[] residuals = new double[goals.size()];
         for (int i = 0; i < goals.size(); i++) {
             FederGoal goal = goals.get(i);
@@ -219,15 +279,17 @@ public final class FederOptimizer {
     }
 
     private void jacobian(Trial trial, double[] jacobian, int stride) {
-        FederRays rays = trial.rays();
-        FederCumulative[] cumulative = new FederCumulative[rays.size];
-        for (int i = 0; i < rays.size; i++) {
-            for (int s = 1; s < trial.records().size(); s++) {
-                var record = trial.records().get(s);
-                if (record.xi[i] == 0.0 || record.xiPrime[i] == 0.0)
-                    throw new IllegalStateException("singular ray derivative at surface " + s);
+        Intercepts rays = trial.rays();
+        FederCumulative[] cumulative = new FederCumulative[rayCount];
+        for (TraceBlock block : trial.blocks()) {
+            for (int i = 0; i < block.count(); i++) {
+                for (int s = 1; s < block.records().size(); s++) {
+                    var record = block.records().get(s);
+                    if (record.xi[i] == 0.0 || record.xiPrime[i] == 0.0)
+                        throw new IllegalStateException("singular ray derivative at surface " + s);
+                }
+                cumulative[block.offset() + i] = FederCumulative.of(block.system(), block.records(), i);
             }
-            cumulative[i] = FederCumulative.of(trial.system(), trial.records(), i);
         }
         Spot[] spots = new Spot[goals.size()];
         double[][] mtfSensitivities = new double[goals.size()][];
@@ -240,10 +302,10 @@ public final class FederOptimizer {
             }
         }
 
-        double[][] derivatives = new double[rays.size][];
+        double[][] derivatives = new double[rayCount][];
         for (int j = 0; j < variables.size(); j++) {
             FederVariable variable = variables.get(j);
-            for (int i = 0; i < rays.size; i++)
+            for (int i = 0; i < rayCount; i++)
                 derivatives[i] = cumulative[i].derivative(variable.parameter());
             for (int i = 0; i < goals.size(); i++) {
                 FederGoal goal = goals.get(i);
@@ -295,7 +357,7 @@ public final class FederOptimizer {
     }
 
     /** Smith's sine and cosine sums, with optional sensitivities to projected intercepts. */
-    private static double mtf(FederRays rays, FederGoal.GeometricMtf goal, double[] sensitivities) {
+    private static double mtf(Intercepts rays, FederGoal.GeometricMtf goal, double[] sensitivities) {
         double[] coordinates = goal.axis() == FederGoal.Axis.Y ? rays.y : rays.z;
         double origin = coordinates[goal.samples().get(0).ray()];
         double angularFrequency = 2 * Math.PI * goal.frequency();
@@ -320,37 +382,44 @@ public final class FederOptimizer {
         return magnitude;
     }
 
-    private record Spot(double y, double z, double totalWeight, double rms) {
+    private record Spot(double y, double z, double centroidWeight, double totalWeight, double rms) {
     }
 
-    private static Spot spot(FederRays rays, FederGoal.SpotRms goal) {
-        double y = 0.0, z = 0.0, total = 0.0;
-        for (var sample : goal.samples()) {
+    private static Spot spot(Intercepts rays, FederGoal.SpotRms goal) {
+        double y = 0.0, z = 0.0, centroidWeight = 0.0;
+        for (var sample : goal.centroidSamples()) {
             y += sample.weight() * rays.y[sample.ray()];
             z += sample.weight() * rays.z[sample.ray()];
-            total += sample.weight();
+            centroidWeight += sample.weight();
         }
-        y /= total;
-        z /= total;
-        double squared = 0.0;
+        y /= centroidWeight;
+        z /= centroidWeight;
+        double squared = 0.0, total = 0.0;
         for (var sample : goal.samples()) {
             double dy = rays.y[sample.ray()] - y;
             double dz = rays.z[sample.ray()] - z;
             squared += sample.weight() * (dy * dy + dz * dz);
+            total += sample.weight();
         }
-        return new Spot(y, z, total, Math.sqrt(squared / total));
+        return new Spot(y, z, centroidWeight, total, Math.sqrt(squared / total));
     }
 
-    private static double spotDerivative(FederRays rays, FederGoal.SpotRms goal,
+    private static double spotDerivative(Intercepts rays, FederGoal.SpotRms goal,
                                          Spot spot, double[][] derivatives) {
         if (spot.rms() == 0.0)
             return 0.0; // Use the zero subgradient at a collapsed spot.
+        double dy = 0.0, dz = 0.0;
+        for (var sample : goal.centroidSamples()) {
+            dy += sample.weight() * derivatives[sample.ray()][0];
+            dz += sample.weight() * derivatives[sample.ray()][1];
+        }
+        dy /= spot.centroidWeight();
+        dz /= spot.centroidWeight();
         double sum = 0.0;
-        // The centroid derivative cancels because the weighted offsets sum to zero.
         for (var sample : goal.samples()) {
             int i = sample.ray();
-            sum += sample.weight() * ((rays.y[i] - spot.y()) * derivatives[i][0]
-                    + (rays.z[i] - spot.z()) * derivatives[i][1]);
+            sum += sample.weight() * ((rays.y[i] - spot.y()) * (derivatives[i][0] - dy)
+                    + (rays.z[i] - spot.z()) * (derivatives[i][1] - dz));
         }
         return sum / (spot.totalWeight() * spot.rms());
     }

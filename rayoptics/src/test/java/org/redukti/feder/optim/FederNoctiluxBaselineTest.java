@@ -483,6 +483,112 @@ class FederNoctiluxBaselineTest {
         return Math.hypot(cosine, sine) / weight;
     }
 
+    @Test
+    void polychromaticTrialThreeGoalsMatchRayOpticsIntercepts() throws Exception {
+        var baseline = baseline();
+        var model = baseline.model();
+        var analysis = baseline.analysis();
+        double reference = model.seq_model.central_wavelength();
+        var bandOrder = analysis.spot_results.get(0).trace_results.stream().map(grid -> grid.wvl)
+                .sorted(java.util.Comparator.comparingDouble(w -> Math.abs(w - reference))).toList();
+        var rmsSamples = new ArrayList<List<FederGoal.SpotSample>>();
+        var centroidSamples = new ArrayList<List<FederGoal.SpotSample>>();
+        var mtfSamples = new ArrayList<List<FederGoal.SpotSample>>();
+        for (int field = 0; field < FIELDS.length; field++) {
+            rmsSamples.add(new ArrayList<>());
+            centroidSamples.add(new ArrayList<>());
+            mtfSamples.add(new ArrayList<>());
+        }
+        var bands = new ArrayList<FederOptimizer.Wavelength>();
+        int ray = 0;
+        for (double wavelength : bandOrder) {
+            var launches = new ArrayList<RayLaunch>();
+            for (int field = 0; field < FIELDS.length; field++) {
+                var grid = analysis.spot_results.get(field).trace_results.stream()
+                        .filter(candidate -> candidate.wvl == wavelength).findFirst().orElseThrow();
+                double total = grid.grid.stream().filter(item -> item.valid)
+                        .mapToDouble(item -> item.weight).sum();
+                for (var item : grid.grid) {
+                    if (!item.valid) continue;
+                    var sample = new FederGoal.SpotSample(ray, item.weight);
+                    rmsSamples.get(field).add(sample);
+                    if (wavelength == reference)
+                        centroidSamples.get(field).add(sample);
+                    mtfSamples.get(field).add(new FederGoal.SpotSample(ray++, item.weight / total));
+                    launches.add(RayLaunch.fromRayOptics(item.ray_pkg, START));
+                }
+            }
+            bands.add(new FederOptimizer.Wavelength(
+                    FederSystem.fromModel(model, wavelength, START, baseline.coefficients()), launches));
+        }
+        var goals = new ArrayList<FederGoal>();
+        for (int field = 0; field < FIELDS.length; field++) {
+            goals.add(new FederGoal.SpotRms(rmsSamples.get(field), centroidSamples.get(field),
+                    RMS_TARGETS[field] / 1000.0, 1.0));
+            for (int i = 0; i < 4; i++)
+                goals.add(new FederGoal.GeometricMtf(mtfSamples.get(field),
+                        i % 2 == 0 ? FederGoal.Axis.Z : FederGoal.Axis.Y,
+                        i < 2 ? 10 : 20, MTF_TARGETS[i][field] / 100.0, 1.0));
+        }
+        var optimizer = new FederOptimizer(bands, trialVariables(), goals);
+        var start = optimizer.initialCoordinates();
+        var values = optimizer.evaluate(start).residuals();
+        var histogram = analysis.computeMTFs(new int[]{10, 20});
+        var dense = baseline(24, 48).analysis();
+        var finer = baseline(36, 72).analysis();
+        double maxRmsError = 0, maxDirectError = 0, maxHistogramError = 0;
+        double maxCoarseChange = 0, maxDenseChange = 0;
+        for (int field = 0; field < FIELDS.length; field++) {
+            var spot = analysis.spot_results.get(field);
+            int row = field * 5;
+            double rms = values[row] + goals.get(row).target();
+            maxRmsError = Math.max(maxRmsError, Math.abs(spot.mean_radius - rms));
+            for (int i = 0; i < 4; i++) {
+                boolean sagittal = i % 2 == 0;
+                double frequency = i < 2 ? 10 : 20;
+                var curve = histogram[i / 2];
+                double fft = sagittal ? curve.sag_mtf_by_field[field] : curve.tan_mtf_by_field[field];
+                double value = values[row + i + 1] + goals.get(row + i + 1).target();
+                double direct = directPolyMtf(spot.intercepts, frequency, sagittal);
+                double denseMtf = directPolyMtf(dense.spot_results.get(field).intercepts, frequency, sagittal);
+                double finerMtf = directPolyMtf(finer.spot_results.get(field).intercepts, frequency, sagittal);
+                maxDirectError = Math.max(maxDirectError, Math.abs(direct - value));
+                maxHistogramError = Math.max(maxHistogramError, Math.abs(fft - value));
+                maxCoarseChange = Math.max(maxCoarseChange, Math.abs(direct - denseMtf));
+                maxDenseChange = Math.max(maxDenseChange, Math.abs(denseMtf - finerMtf));
+            }
+        }
+        assertTrue(maxRmsError < 1e-10, "RMS error " + maxRmsError);
+        assertTrue(maxDirectError < 1e-10, "direct MTF error " + maxDirectError);
+        assertTrue(Double.isFinite(maxHistogramError));
+        assertTrue(Double.isFinite(maxDenseChange) && maxDenseChange < maxCoarseChange);
+        double initialError = checkJacobian(optimizer, start, 1e-7, 2e-6);
+        double movedError = checkJacobian(optimizer, new double[]{0.4, -0.2, -0.3, 2.2}, 1e-7, 2e-6);
+        System.out.printf(Locale.ROOT,
+                "poly RMS error=%g mm, direct MTF error=%g, FFT difference=%g, Jacobian errors=%g / %g%n",
+                maxRmsError, maxDirectError, maxHistogramError, initialError, movedError);
+        System.out.printf(Locale.ROOT, "poly MTF sampling changes 6x12 to 24x48=%g, 24x48 to 36x72=%g%n",
+                maxCoarseChange, maxDenseChange);
+    }
+
+    private static double directPolyMtf(List<SpotIntercepts> bands, double frequency, boolean sagittal) {
+        double cosine = 0, sine = 0;
+        for (var band : bands) {
+            double real = 0, imaginary = 0, total = 0;
+            double[] coordinates = sagittal ? band.x : band.y;
+            for (int i = 0; i < coordinates.length; i++) {
+                if (!band.valid[i]) continue;
+                double phase = 2 * Math.PI * frequency * coordinates[i];
+                real += band.weights[i] * Math.cos(phase);
+                imaginary += band.weights[i] * Math.sin(phase);
+                total += band.weights[i];
+            }
+            cosine += real / total;
+            sine += imaginary / total;
+        }
+        return Math.hypot(cosine, sine) / bands.size();
+    }
+
     private static double checkJacobian(FederOptimizer optimizer, double[] coordinates) {
         return checkJacobian(optimizer, coordinates, 1e-6, 2e-8);
     }

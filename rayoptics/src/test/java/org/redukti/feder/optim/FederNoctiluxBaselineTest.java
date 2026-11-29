@@ -11,6 +11,7 @@ import org.redukti.analysis.SpotIntercepts;
 import org.redukti.feder.FederPerturbation;
 import org.redukti.feder.FederRays;
 import org.redukti.feder.FederSystem;
+import org.redukti.feder.FederTrace;
 import org.redukti.importers.obench.OpticalBenchDataImporter;
 import org.redukti.rayoptics.optical.OpticalModel;
 import org.redukti.rayoptics.raytr.TraceOptions;
@@ -79,18 +80,44 @@ class FederNoctiluxBaselineTest {
 
     /** Runs the dense sampling assessment outside the routine test suite. */
     public static void main(String[] args) throws Exception {
+        if (args.length > 1 || (args.length == 1 && !args[0].equals("accepted")))
+            throw new IllegalArgumentException("expected no arguments or accepted");
         var model = model(prescription());
+        var accepted = args.length == 0 ? null : solveMonochromaticSpotGoals().system();
         var options = new TraceOptions();
         options.check_apertures = true;
         double[] previous = null;
-        for (int rings : new int[]{24, 36, 48, 64, 96, 128, 192, 256}) {
+        for (int rings : new int[]{6, 12, 24, 36, 48, 64, 96, 128, 192, 256}) {
             double[] values = new double[4 * FIELDS.length];
             for (int field = 0; field < FIELDS.length; field++) {
                 var grid = SpotAnalysis.eval_gaussian_quadrature(
                         model, field, model.optical_spec.wvls.reference_wvl,
                         rings, 2 * rings, 0.0, false, options).get(0);
-                for (int i = 0; i < 4; i++)
-                    values[4 * field + i] = directMtf(grid, i < 2 ? 10 : 20, i % 2 == 0);
+                if (accepted == null) {
+                    for (int i = 0; i < 4; i++)
+                        values[4 * field + i] = directMtf(grid, i < 2 ? 10 : 20, i % 2 == 0);
+                } else {
+                    var samples = grid.grid.stream().filter(item -> item.valid).toList();
+                    var rays = new FederRays(samples.size());
+                    for (int i = 0; i < rays.size; i++)
+                        RayLaunch.fromRayOptics(samples.get(i).ray_pkg, START).place(rays, i);
+                    for (int s = 1; s < accepted.surfaces.length; s++)
+                        FederTrace.advance(rays, accepted.surfaces[s - 1], accepted.surfaces[s], null);
+                    assertEquals(rays.size, rays.validCount(), "Accepted design at field " + FIELDS[field]);
+                    double[] weights = samples.stream().mapToDouble(item -> item.weight).toArray();
+                    for (int i = 0; i < 4; i++) {
+                        double[] coordinate = i % 2 == 0 ? rays.z : rays.y;
+                        double frequency = i < 2 ? 10 : 20;
+                        double cosine = 0, sine = 0, weight = 0;
+                        for (int k = 0; k < rays.size; k++) {
+                            double phase = 2 * Math.PI * frequency * coordinate[k];
+                            cosine += weights[k] * Math.cos(phase);
+                            sine += weights[k] * Math.sin(phase);
+                            weight += weights[k];
+                        }
+                        values[4 * field + i] = Math.hypot(cosine, sine) / weight;
+                    }
+                }
             }
             if (previous != null) {
                 int worst = 0;
@@ -168,6 +195,10 @@ class FederNoctiluxBaselineTest {
 
     @Test
     void solveTrialThreeMonochromaticSpotGoals() throws Exception {
+        solveMonochromaticSpotGoals();
+    }
+
+    private static FederOptimizer.Result solveMonochromaticSpotGoals() throws Exception {
         var baseline = baseline();
         var model = baseline.model();
         double wavelength = model.seq_model.central_wavelength();
@@ -219,6 +250,7 @@ class FederNoctiluxBaselineTest {
             System.out.printf(Locale.ROOT, "field=%.1f RMS um %.5f -> %.5f%n", FIELDS[field],
                     rayOpticsRms[field] / micrometre,
                     result.residuals()[field] / micrometre + RMS_TARGETS[field]);
+        return result;
     }
 
     private static List<FederVariable> trialVariables() {

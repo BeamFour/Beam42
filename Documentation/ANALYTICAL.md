@@ -1412,6 +1412,40 @@ Reproduce the sweep by running the `main` method of
 `org.redukti.feder.optim.FederNoctiluxBaselineTest` after compiling the
 tests. The dense sweep runs separately from the routine test suite.
 
+### MTF sampling on the accepted spot-only design
+
+Repeat the sweep on the four-variable design from step 2. At each density,
+capture launches and aperture-passing weights from the original RayOptics
+prescription and replay them through the accepted Feder system. This
+measures the same fixed-launch objective as the solve. All captured rays
+traced successfully. The aperture mask and ray aiming remain those of
+the original prescription.
+
+| Gaussian rings by spokes | Max absolute MTF change from preceding pattern |
+| --- | ---: |
+| 6 by 12 | |
+| 12 by 24 | 0.21225854 |
+| 24 by 48 | 0.02652733 |
+| 36 by 72 | 0.00214152 |
+| 48 by 96 | 0.00088873 |
+| 64 by 128 | 0.00089736 |
+| 96 by 192 | 0.00052476 |
+| 128 by 256 | 0.00031371 |
+| 192 by 384 | 0.00012537 |
+| 256 by 512 | 0.00014534 |
+
+The largest changes still occur at the outer fields. The 96-by-192
+pattern is within 0.000585 MTF of the finest tested pattern on the
+accepted design, using the sum of the subsequent changes as an upper
+bound. It remains a candidate for an MTF solve from the original design.
+The tighter spot also makes 36 by 72 a candidate for an exploratory
+warm-start solve, with up to 0.002896 MTF difference from the finest
+pattern by the same bound. Check any MTF-optimized design on a denser
+pattern before assessing its merit.
+
+Run the same dense-sweep entry point with the argument `accepted` and
+the test runtime classpath to reproduce these figures.
+
 ## Stages 1-4 review
 
 **Recorded** 2026-11-29 01:57 UTC (Europe/London)

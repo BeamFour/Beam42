@@ -1171,3 +1171,52 @@ departures:
 - `K = cc + 1` at the prescription boundary, in `FederSurface.ofConicConstant`;
 - 1951 Eq. (10) generalised from its spherical form to `x - f - A = 0`, which is 1968
   Eq. (2.2), so that the check applies to a deformed surface as well.
+
+
+## Stages 1-4 review
+
+**Recorded** 2026-11-29 01:57 UTC (Europe/London)
+
+**Branch and commit range** `analytic`, from `dc160ebf8b4e44cb22649c34f46ff1485fced4a4`
+through `93d1c5b8001330c829183269714683542955350e`, inclusive. The last reviewed commit,
+`perturbations per Feder`, was committed on 2026-11-29 at 01:49:50 UTC.
+
+### Findings
+
+1. **High. The model adapter can silently drop aspheric deformation.**
+   [FederSystem.fromModel](../rayoptics/src/main/java/org/redukti/feder/FederSystem.java)
+   converts an `EvenPolynomial` surface to the base conic if the coefficient array is
+   missing, too short, or has a null entry for that surface. The trace and its derivatives
+   can agree while describing a different lens. Require an explicit coefficient entry for
+   each `EvenPolynomial` surface, or obtain the coefficients from the model.
+2. **High. A failed ray can produce a finite image sample.**
+   In a total internal reflection check, the trace set `valid=false`.
+   [FederWaveAberration.atImage](../rayoptics/src/main/java/org/redukti/feder/FederWaveAberration.java)
+   returned the launch coordinates with an optical path of zero, and
+   [FederPerturbation.propagate](../rayoptics/src/main/java/org/redukti/feder/FederPerturbation.java)
+   returned four NaNs. Give callers a consistent way to identify failed rays before
+   collecting image data or Jacobian rows.
+3. **Medium. The incoming wavefront term assumes a unit object-space index.**
+   Feder's 1957 Eq. (47) assumes `N0 = 1`. The adapter accepts the model's object-space
+   index, but `opticalPath()` adds the geometric launch term without multiplying it by
+   `N0`. Two parallel rays in a uniform medium with `N0 = 1.5` produced
+   `H = 0.30 mm`, where a plane wavefront should give zero. Weight the launch term by
+   `N0` and include its derivative if `N0` is varied, or restrict the calculation to
+   unit object-space index.
+
+The stage 2 launch-plane explanation also needs a geometric distinction. Moving the
+launch plane axially back by `s` adds `s/X0` to the geometric ray segment. Including the
+change in the index-weighted launch term gives a net optical-path shift of `N0*s*X0`,
+common to the rays of one field.
+
+### Verification
+
+All 12 Feder unit tests passed. The 31-surface trace probe reproduced the maximum
+differences of `7.23e-13 mm` in position and `5.00e-15` in direction cosines. The
+wave-aberration probe reproduced the reported values. The stage 4 probe reproduced a
+median relative error of `4.4e-9` over 354 comparisons at a relative step of `1e-6`. The
+worst error was `1.0` for high-order coefficient perturbations too small for the finite
+difference to resolve.
+
+The review covers the forward perturbation recursion. Cumulative matrices and end-to-end
+validation of `dH/dp`, including refocusing, are outside the verified scope.

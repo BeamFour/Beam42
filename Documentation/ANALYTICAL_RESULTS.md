@@ -1115,3 +1115,6 @@ The Noct Nikkor accepted seven updates and stopped when backtracking
 could find no further improvement on its solve grid. The Noctilux
 accepted all twelve updates and reached the probe's iteration limit.
 The earlier Noctilux warm-up is excluded from both reported times.
+
+Note: the code changes for this were discarded (including the probe), so this feature is not 
+available.

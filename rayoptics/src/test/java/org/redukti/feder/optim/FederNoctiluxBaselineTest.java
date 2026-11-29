@@ -81,8 +81,12 @@ class FederNoctiluxBaselineTest {
     /** Runs the dense sampling assessment outside the routine test suite. */
     public static void main(String[] args) throws Exception {
         if (args.length > 1 || (args.length == 1
-                && !List.of("accepted", "mtf-solve", "trial3-solve").contains(args[0])))
-            throw new IllegalArgumentException("expected no arguments, accepted, mtf-solve, or trial3-solve");
+                && !List.of("accepted", "mtf-solve", "trial3-solve", "trial3-clearance").contains(args[0])))
+            throw new IllegalArgumentException("expected no arguments, accepted, mtf-solve, trial3-solve, or trial3-clearance");
+        if (args.length == 1 && args[0].equals("trial3-clearance")) {
+            solveTrialThreeWithClearance();
+            return;
+        }
         if (args.length == 1 && args[0].equals("trial3-solve")) {
             solveFullTrialThree();
             return;
@@ -494,6 +498,10 @@ class FederNoctiluxBaselineTest {
     }
 
     private static FullTrial fullTrial(Baseline baseline) {
+        return fullTrial(baseline, 0);
+    }
+
+    private static FullTrial fullTrial(Baseline baseline, double minimumClearance) {
         var prescription = baseline.prescription();
         // The old merit uses micrometres for RMS and fractions for MTF.
         var poly = polyTrial(baseline, 1e6);
@@ -514,6 +522,7 @@ class FederNoctiluxBaselineTest {
         assertEquals(20, variables.size());
 
         var goals = new ArrayList<>(poly.goals());
+        var clearances = new ArrayList<FederRadialClearance>();
         var parax = baseline.model().optical_spec.parax_data;
         int stop = baseline.model().seq_model.stop_surface;
         goals.add(new FederGoal.EffectiveFocalLength(prescription._focal_length, 1.0));
@@ -524,8 +533,28 @@ class FederNoctiluxBaselineTest {
             double gap = FederGoal.EdgeGap.gapAt(system, i, height);
             if (height > 0.0 && Double.isFinite(gap) && gap > 0.0)
                 goals.add(FederGoal.EdgeGap.anchored(system, i, height, 1.0));
+            if (minimumClearance > 0)
+                clearances.add(new FederRadialClearance(i, height, minimumClearance));
         }
-        return new FullTrial(new FederOptimizer(poly.bands(), variables, goals), List.copyOf(goals));
+        return new FullTrial(new FederOptimizer(poly.bands(), variables, goals, clearances), List.copyOf(goals));
+    }
+
+    private static void solveTrialThreeWithClearance() throws Exception {
+        var coarse = fullTrial(baseline());
+        var warm = solveFullTrial(coarse, 6, coarse.optimizer().initialCoordinates(), 1e-5);
+        double[] restart = Arrays.stream(warm.coordinates()).map(value -> 0.9 * value).toArray();
+        double minimum = 0.05;
+        var dense = fullTrial(baseline(24, 48), minimum);
+        var result = solveFullTrial(dense, 24, restart, 1e-4);
+        var replay = fullTrial(baseline(48, 96), minimum);
+        var start = replay.optimizer().evaluate(replay.optimizer().initialCoordinates()).residuals();
+        var backedOff = replay.optimizer().evaluate(restart).residuals();
+        var accepted = replay.optimizer().evaluate(result.coordinates()).residuals();
+        assertTrue(squaredNorm(accepted) < squaredNorm(backedOff));
+        System.out.printf(Locale.ROOT,
+                "clearance replay merit original=%.8f restart=%.8f accepted=%.8f, min edge gap=%.8f mm%n",
+                squaredNorm(start), squaredNorm(backedOff), squaredNorm(accepted),
+                minimumEdgeGap(replay.goals(), accepted));
     }
 
     private static void solveFullTrialThree() throws Exception {

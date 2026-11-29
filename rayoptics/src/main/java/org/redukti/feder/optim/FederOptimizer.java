@@ -25,6 +25,7 @@ public final class FederOptimizer {
     private final int rayCount;
     private final List<FederVariable> variables;
     private final List<FederGoal> goals;
+    private final List<FederRadialClearance> clearances;
 
     public FederOptimizer(FederSystem system, List<RayLaunch> launches,
                           List<FederVariable> variables, List<FederGoal> goals) {
@@ -43,15 +44,25 @@ public final class FederOptimizer {
     /** The first block is the reference wavelength for paraxial goals and the solve result. */
     public FederOptimizer(List<Wavelength> wavelengths, List<FederVariable> variables,
                           List<FederGoal> goals) {
+        this(wavelengths, variables, goals, List.of());
+    }
+
+    /** Rejects trial geometries that fail any of the specified radial clearances. */
+    public FederOptimizer(List<Wavelength> wavelengths, List<FederVariable> variables,
+                          List<FederGoal> goals, List<FederRadialClearance> clearances) {
         this.wavelengths = wavelengths.stream()
                 .map(w -> new Wavelength(copySystem(w.system()), w.launches())).toList();
         rayCount = this.wavelengths.stream().mapToInt(w -> w.launches().size()).sum();
         this.variables = List.copyOf(variables);
         this.goals = List.copyOf(goals);
+        this.clearances = List.copyOf(clearances);
         if (this.wavelengths.isEmpty() || variables.isEmpty() || goals.size() < variables.size())
             throw new IllegalArgumentException("provide launches and at least as many goals as variables");
         var baseline = this.wavelengths.get(0).system().surfaces;
         int image = baseline.length - 1;
+        for (var clearance : this.clearances)
+            if (clearance.surface() >= image - 1)
+                throw new IllegalArgumentException("clearance must lie between optical surfaces");
         for (Wavelength wavelength : this.wavelengths)
             validateGeometry(baseline, wavelength.system().surfaces);
         var parameters = new HashSet<>();
@@ -208,7 +219,7 @@ public final class FederOptimizer {
     private Trial requireTrace(double[] coordinates) {
         Trial trial = trace(coordinates);
         if (trial == null)
-            throw new IllegalArgumentException("trial failed to trace fixed launches or evaluate goals");
+            throw new IllegalArgumentException("trial failed clearance, fixed-launch tracing or goal evaluation");
         return trial;
     }
 
@@ -222,6 +233,10 @@ public final class FederOptimizer {
             FederSystem system = trialSystem(wavelength.system().surfaces, coordinates);
             if (system == null)
                 return null;
+            if (offset == 0)
+                for (var clearance : clearances)
+                    if (!clearance.allows(system))
+                        return null;
             var launches = wavelength.launches();
             var rays = new FederRays(launches.size());
             for (int i = 0; i < rays.size; i++)

@@ -1626,6 +1626,31 @@ a geometry-constrained solve. Clearance across the full radial extent
 still needs checking before choosing a prescription for round-trip
 validation. All 33 routine Feder tests passed.
 
+### Step 4 follow-up: radial clearance
+
+`FederRadialClearance` checks the gap `t + sag_next - sag_this` from
+the axis to the smaller adjacent semi-diameter. It bounds the derivative
+of the gap with respect to squared radius on each interval and subdivides
+where the bound is inconclusive. A trial is rejected if the gap reaches
+the specified floor, a sag is undefined, or the bound remains inconclusive
+at the subdivision limit. This check runs before ray tracing. The original
+fractional edge residuals stay in the merit.
+
+The `trial3-clearance` mode uses a `0.05 mm` floor for all ten gaps. It
+starts from 90% of the coarse displacement and solves on 24×48 fixed
+launches. MINPACK returned status 2 at tolerance `1e-4`. The merit
+fell from `902.52` to `77.87` on the solve grid and from `903.48` to
+`78.39` on the 48×96 fixed-launch replay. The original design scores
+`475863.49` on the replay grid. The accepted geometry passed the full
+radial checks and its smallest gap measured at an anchor height was
+`0.05002 mm`.
+
+The largest accepted Jacobian difference from central differences was
+`3.26e-5` in weighted residual units per solver coordinate. All 34
+Feder tests passed, including a gap with positive endpoint clearance
+and an overlap at an interior radius. Use the guarded result for the
+prescription round-trip and fresh RayOptics evaluation in step 5.
+
 ## Stages 1-4 review
 
 **Recorded** 2026-11-29 01:57 UTC (Europe/London)

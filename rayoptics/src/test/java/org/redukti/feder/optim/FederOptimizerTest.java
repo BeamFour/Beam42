@@ -11,9 +11,29 @@ import org.redukti.feder.FederSystem;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class FederOptimizerTest {
+    @Test
+    void radialClearanceRejectsInteriorOverlapWithPositiveEndpoints() {
+        var system = new FederSystem(new FederSurface[]{
+                FederSurface.sphere(0, 1, 1),
+                FederSurface.sphere(0, 1, 1),
+                new FederSurface(0, 1, new double[]{-30, 30}, 1, 1),
+                FederSurface.sphere(0, 0, 1)});
+        var guard = new FederRadialClearance(1, 1, 0.05);
+        assertEquals(1, FederGoal.EdgeGap.gapAt(system, 1, 1));
+        assertFalse(guard.allows(system));
+        var optimizer = new FederOptimizer(
+                List.of(new FederOptimizer.Wavelength(system, List.of(new RayLaunch(0, 0, 1, 0, 0)))),
+                List.of(new FederVariable(new FederPerturbation.Separation(1), 1)),
+                List.of(new FederGoal.EdgeGap(1, 1, 1, 1)), List.of(guard));
+        assertThrows(IllegalArgumentException.class, () -> optimizer.evaluate(new double[]{0}));
+        assertEquals(4, optimizer.evaluate(new double[]{4}).residuals()[0]);
+    }
+
     private static final List<RayLaunch> RAYS = List.of(
             new RayLaunch(0, 0, Math.sqrt(0.9975), 0.05, 0),
             new RayLaunch(6, 4, Math.sqrt(0.9975), 0.05, 0),

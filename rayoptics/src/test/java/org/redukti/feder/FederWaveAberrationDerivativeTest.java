@@ -4,6 +4,7 @@
 package org.redukti.feder;
 
 import org.junit.jupiter.api.Test;
+import org.redukti.mathlib.Vector3;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -65,6 +66,60 @@ public class FederWaveAberrationDerivativeTest {
                     FederWaveAberration.atImage(rays, system, records, i, starts[i]), n);
         }
         return values;
+    }
+
+    @Test
+    public void referenceSphereRadiusDerivativeMatchesCentralDifference() {
+        Vector3 b = new Vector3(0.0, 2.0, 0.5);
+        Vector3 db = new Vector3(0.0, 0.2, 0.1);
+        Vector3 image = new Vector3(0.0, 7.0, 51.0);
+        Vector3 dImage = new Vector3(0.0, -0.3, 0.8);
+        double step = 1e-4;
+        for (double angle : new double[]{0.0, 0.2}) {
+            Vector3 u = new Vector3(0.0, Math.sin(angle), Math.cos(angle));
+            Vector3 du = angle == 0.0 ? new Vector3(0.0, 0.0, 0.0)
+                    : new Vector3(0.0, 0.01 * Math.cos(angle), -0.01 * Math.sin(angle));
+            double analytic = FederWaveAberrationDerivative.referenceSphereRadiusDerivative(
+                    b, u, image, db, du, dImage, -10.0, 0.4);
+            double plus = radiusAt(b, u, image, db, du, dImage, step);
+            double minus = radiusAt(b, u, image, db, du, dImage, -step);
+            assertEquals((plus - minus) / (2.0 * step), analytic, 1e-9);
+        }
+    }
+
+    private static double radiusAt(Vector3 b, Vector3 u, Vector3 image, Vector3 db,
+                                   Vector3 du, Vector3 dImage, double step) {
+        Vector3 point = b.plus(db.times(step));
+        Vector3 direction = u.plus(du.times(step)).normalize();
+        double distance = Math.abs(direction.y) < 1e-14 ? -10.0 + 0.4 * step
+                : -point.y / direction.y;
+        return image.plus(dImage.times(step)).minus(point.plus(direction.times(distance))).length();
+    }
+
+    @Test
+    public void finiteSphereOpdDerivativeMatchesRetraceWithMovingRadius() {
+        FederSystem system = lens(10.0);
+        var p = new FederPerturbation.Separation(2);
+        var records = system.trace(bundle(0.1));
+        double analytic = FederWaveAberrationDerivative.finiteSphereOpdDerivative(
+                system, records, FederCumulative.of(system, records, 0), 0,
+                FederCumulative.of(system, records, 1), 1, p, 30.0, 0.7);
+        double step = 1e-4;
+        double difference = (finiteSphereOpdAt(step) - finiteSphereOpdAt(-step)) / (2.0 * step);
+        assertEquals(difference, analytic, 1e-8);
+    }
+
+    private static double finiteSphereOpdAt(double step) {
+        FederSystem system = lens(10.0);
+        system = withSurface(system, 2, varied(system.surfaces[2],
+                new FederPerturbation.Separation(2)).apply(57.0 + step));
+        FederRays rays = bundle(0.1);
+        double[] starts = FederWaveAberration.startTerms(rays);
+        var records = system.trace(rays);
+        var principal = FederWaveAberration.atImage(rays, system, records, 0, starts[0]);
+        var ray = FederWaveAberration.atImage(rays, system, records, 1, starts[1]);
+        return FederWaveAberration.finiteSphereOpd(principal, ray,
+                FederWaveAberration.imageIndex(system), 30.0 + 0.7 * step);
     }
 
     @Test

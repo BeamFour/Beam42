@@ -111,6 +111,40 @@ public final class FederWaveAberration {
                                 + ray.z() * ray.dz());
     }
 
+    /**
+     * Returns the optical path correction to subtract from {@link #h}, in system units.
+     * The sphere is centred at the principal ray's intercept on the same image plane.
+     * Uses the object-facing intersection of Feder's 1957 Eq. (4).
+     *
+     * @throws IllegalArgumentException if the radius is not positive and finite or the ray
+     *         misses the sphere
+     */
+    public static double finiteSphereCorrection(AtImage principal, AtImage ray,
+                                                double imageIndex, double radius) {
+        double y = ray.y() - principal.y();
+        double z = ray.z() - principal.z();
+        double along = y * ray.dy() + z * ray.dz();
+        double q = y * y + z * z - along * along;
+        double root = sphereRoot(radius, q);
+        return imageIndex * (q / (radius + root));
+    }
+
+    /** Finite-sphere OPD in system units, for the same meridional chief ray as {@link #h}. */
+    public static double finiteSphereOpd(AtImage principal, AtImage ray,
+                                         double imageIndex, double radius) {
+        return h(principal, ray, imageIndex)
+                - finiteSphereCorrection(principal, ray, imageIndex, radius);
+    }
+
+    static double sphereRoot(double radius, double q) {
+        if (!(radius > 0.0) || !Double.isFinite(radius))
+            throw new IllegalArgumentException("reference sphere radius must be positive and finite");
+        double discriminant = Math.fma(radius, radius, -q);
+        if (!(discriminant >= 0.0) || !Double.isFinite(discriminant))
+            throw new IllegalArgumentException("invalid reference sphere intersection");
+        return Math.sqrt(discriminant);
+    }
+
     /** {@code N'}: the index of the space preceding the system's last surface. */
     public static double imageIndex(FederSystem system) {
         return system.surfaces[system.surfaces.length - 2].n;

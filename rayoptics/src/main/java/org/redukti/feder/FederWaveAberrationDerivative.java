@@ -3,6 +3,8 @@
 // License GPL v3
 package org.redukti.feder;
 
+import org.redukti.mathlib.Vector3;
+
 import java.util.List;
 
 /**
@@ -49,6 +51,60 @@ public final class FederWaveAberrationDerivative {
     }
 
     /**
+     * Computes the RayOptics reference-sphere radius derivative in the image-gap frame.
+     * B and u are the chief-ray intercept and outgoing unit direction after the last
+     * optical surface. I is the image centre, including defocus. All derivatives are
+     * with respect to the same parameter. The paraxial inputs are used when
+     * {@code abs(u.y) < 1e-14}, matching RayOptics' exit-pupil construction.
+     */
+    public static double referenceSphereRadiusDerivative(Vector3 b, Vector3 u, Vector3 image,
+                                                          Vector3 db, Vector3 du, Vector3 dImage,
+                                                          double paraxialDistance,
+                                                          double dParaxialDistance) {
+        boolean paraxial = Math.abs(u.y) < 1e-14;
+        double s = paraxial ? paraxialDistance : -b.y / u.y;
+        double ds = paraxial ? dParaxialDistance : -(db.y + s * du.y) / u.y;
+        Vector3 radiusVector = image.minus(b.plus(u.times(s)));
+        double radius = radiusVector.length();
+        if (!(radius > 0.0) || !Double.isFinite(radius))
+            throw new IllegalArgumentException("reference sphere radius must be positive and finite");
+        Vector3 dRadiusVector = dImage.minus(db.plus(u.times(ds)).plus(du.times(s)));
+        return radiusVector.times(1.0 / radius).dot(dRadiusVector);
+    }
+
+    /**
+     * Finite-sphere OPD derivative at fixed launches and image-space index.
+     * The reference sphere is centred at the meridional chief-ray intercept.
+     * Supply its radius derivative for the same parameter, or zero for a fixed radius.
+     */
+    public static double finiteSphereOpdDerivative(
+            FederSystem system, List<FederTrace.Surface> records,
+            FederCumulative principal, int principalRay, FederCumulative arbitrary, int ray,
+            FederPerturbation.Parameter p, double radius, double dRadiusDp) {
+        int last = system.surfaces.length - 1;
+        requireNotImageIndex(p, last);
+        FederTrace.Surface image = records.get(last);
+        double n = FederWaveAberration.imageIndex(system);
+        double[] dPrincipal = principal.derivative(p);
+        double[] dRay = arbitrary.derivative(p);
+        double y = image.y[ray] - image.y[principalRay];
+        double z = image.z[ray] - image.z[principalRay];
+        double dy = dRay[0] - dPrincipal[0];
+        double dz = dRay[1] - dPrincipal[1];
+        double along = y * image.dy[ray] + z * image.dz[ray];
+        double dAlong = dy * image.dy[ray] + dz * image.dz[ray]
+                + y * dRay[2] + z * dRay[3];
+        double q = y * y + z * z - along * along;
+        double halfDq = y * dy + z * dz - along * dAlong;
+        double root = FederWaveAberration.sphereRoot(radius, q);
+        if (root == 0.0)
+            throw new IllegalArgumentException("reference sphere derivative is singular at tangency");
+        double correction = q / (radius + root);
+        return dh(system, records, principalRay, ray, p, dPrincipal, dRay)
+                - n * ((halfDq - correction * dRadiusDp) / root);
+    }
+
+    /**
      * {@code dH/dp} for one ray of a traced block against the principal ray of the same
      * block.
      *
@@ -64,6 +120,14 @@ public final class FederWaveAberrationDerivative {
                             FederPerturbation.Parameter p) {
         int last = system.surfaces.length - 1;
         requireNotImageIndex(p, last);
+        return dh(system, records, principalRay, ray, p,
+                principal.derivative(p), arbitrary.derivative(p));
+    }
+
+    private static double dh(FederSystem system, List<FederTrace.Surface> records,
+                             int principalRay, int ray, FederPerturbation.Parameter p,
+                             double[] dPrincipal, double[] dRay) {
+        int last = system.surfaces.length - 1;
         FederTrace.Surface image = records.get(last);
         double n = system.surfaces[last - 1].n;
 
@@ -75,9 +139,6 @@ public final class FederWaveAberrationDerivative {
 
         double localPrincipal = FederPathDerivatives.local(system, records, p, principalRay);
         double local = FederPathDerivatives.local(system, records, p, ray);
-
-        double[] dPrincipal = principal.derivative(p);
-        double[] dRay = arbitrary.derivative(p);
 
         return localPrincipal - local
                 + n * ((y - yPrincipal) * dRay[2]

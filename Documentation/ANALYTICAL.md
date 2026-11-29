@@ -1504,6 +1504,44 @@ of sheared pupil samples against a finite difference of that same RayOptics
 quantity, with matching ray aiming, focus and reference-sphere updates. The
 reported speedup for `dH/dp` has yet to be measured for these goals.
 
+### Reference-sphere radius derivative
+
+RayOptics constructs the sphere in the image-gap frame. Let `B` and `u` be the
+chief-ray intercept and outgoing unit direction after the last optical surface,
+and `I` the image centre including defocus. A dot denotes differentiation with
+respect to the construction parameter.
+
+```
+E = B + s*u
+v = I - E
+R = norm(v)
+dR/dp = (v/R) dot (I_dot - B_dot - s_dot*u - s*u_dot)
+```
+
+For `abs(u.y) >= 1e-14`, RayOptics uses `s = -B.y/u.y`, so
+`s_dot = -(B_dot.y + s*u_dot.y)/u.y`. Obtain the transverse intercept and
+direction derivatives from Feder's recursion at the last optical surface.
+Recover the axial intercept derivative from the surface sag, including its
+direct dependence on the parameter, and recover the axial direction derivative
+from the unit-direction constraint. Express these derivatives in the image-gap
+frame. The derivative of `I` includes image-plane motion and any chosen refocus.
+
+For `abs(u.y) < 1e-14`, RayOptics uses the paraxial exit-pupil distance
+`exp_dist` for `s`. Its derivative comes from the paraxial calculation.
+The axial chief ray supplies no axis-crossing distance in this branch.
+
+`FederWaveAberrationDerivative.referenceSphereRadiusDerivative` evaluates this
+construction from the supplied chief-ray and image-centre data. It accepts the
+paraxial distance and its derivative for the fallback branch. One result serves
+every ray sharing the sphere for that parameter. Pass it to
+`finiteSphereOpdDerivative`, or pass zero when holding the radius fixed.
+`FederWaveAberration.finiteSphereCorrection` returns the optical path correction
+to subtract from `H`, and `finiteSphereOpd` returns the corrected value.
+
+Validate the radius derivative by rebuilding the RayOptics sphere at
+`p + step` and `p - step` with the same aiming and focus policy. Compare
+the central difference of the two radii with the analytic result.
+
 ### Feder's parameter set, and what else he differentiates
 
 **For `H`, the set is complete.** The 1957 paper states the problem as the derivatives of

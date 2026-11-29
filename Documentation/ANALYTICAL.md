@@ -63,34 +63,37 @@ can assert them rather than only comparing against our existing trace.
 
 ### Coordinate frame
 
-**Decision: the per-surface frame.** Rays are transformed into the frame of the surface
-being traced, so the vertex separation `t` of the printed transfer equations is zero and
-the optical axis is z rather than Feder's x. The archived `jfotoptix` implementation made
-the same choice and kept `t` in the expressions for readability, letting the compiler
-eliminate it; that convention is worth repeating, since it is what makes the code checkable
-against the paper.
-
-With `t = 0`, the 1951 transfer equations (1) to (6) reduce to
+**The per-surface frame, which is what the papers already use.** Each surface's vertex is
+the origin of its own frame: the 1951 definitions state that the `T` vectors are
+"intersection positions relative to the surface vertices", and the separation enters the
+transfer equations as the shift between consecutive frames — 1951 Eq. (1)'s `t*X` and
+Eq. (6)'s `- t`, and 1968 Eq. (1.6)'s
 
 ```
-e    = -(P . D)                      (1)
-M1z  = z + e*Z                       (2)
-M1^2 = (P . P) - e^2                 (3)
-xi   = sqrt(Z^2 - c*(c*M1^2 - 2*M1z))      (4)  unchanged
-L    = e + (c*M1^2 - 2*M1z)/(Z + xi)       (5)  unchanged
-P1   = P + L*D                       (6)
+zeta_0 = x_0 - t_0                                  (1.6)
 ```
 
-so (1), (2), (3) and (6) lose terms and (4) and (5) stand as printed. Each departure from
-the printed form is to be noted where it occurs.
+which converts the axial coordinate from surface 0's frame to surface 1's. The transverse
+coordinates need no shift, because the system is centred.
 
-**The trap this creates.** In Feder's global frame `t` appears *only* in the transfer
-equations, which is why the 1968 paper can say that `dr/dt` comes from the transfer
-partial alone and every other partial with respect to `t` vanishes. Zeroing `t` does not
-remove the separation as a parameter — it moves it into the frame transform. The thickness
-derivative is therefore taken at the transform step, not in the transfer equation. It is
-the same quantity, `dPi/dt = N*X0`, in a different place in the code, and getting this
-wrong yields a plausible but incorrect `VarThickness` column.
+So there is nothing to decide and nothing to deviate from: `t` stays in the equations, where
+the paper puts it, and the implementation carries positions relative to the current
+surface's vertex. `FederSurface` holds `t` as the separation to the next surface, matching
+Feder's indexing, where `t_0` belongs to the transfer from surface 0 to surface 1.
+
+The only frame change is the axis: Feder's optical axis is `x`, ray-optics' is `z`. The
+`feder` package uses Feder's axes throughout so the code reads as the paper does, and the
+swap happens once, in `FederSystem.fromModel`.
+
+**An earlier version of this section said the opposite** — that the per-surface frame means
+`t = 0` in the transfer equations, with the separation moved into an external transform and
+the thickness derivative taken there. That is the arrangement the archived `jfotoptix`
+code used, because its surrounding framework supported tilts and decentres and so
+transformed each ray into the surface frame before calling the intersection routine. It is a
+legitimate decomposition, but it is not Feder's, and with a centred system there is no
+reason for it: setting `t = 0` would be the departure from print, not the default. It would
+also relocate `dPi/dt = N*X0` and Table II's `t_0` column away from the equations they are
+written against, which is a needless way to introduce an error.
 
 ### The characteristic function (1957)
 
@@ -198,8 +201,8 @@ Feder's optical axis is **x**; ours is **z**. The mapping is `x -> z`, `y -> y`,
 his `s^2 = y^2 + z^2` is our `r^2 = x^2 + y^2`. Equations below are given in **Feder's axes**,
 as printed, so that validation is line by line; the axis swap is applied once, in the code.
 
-In the per-surface frame `t = 0`, as decided above. `t` is retained in the expressions for
-readability.
+Positions are relative to the current surface's vertex and `t` is the separation to the
+next, as the papers have it; see *Coordinate frame*.
 
 | Symbol | Meaning |
 | --- | --- |
@@ -254,8 +257,9 @@ L0    = D/[B + (B^2 - C*D)^(1/2)]                                 (1.10)
 x1 = zeta0 + L0*X0,  y1 = y0 + L0*Y0,  z1 = z0 + L0*Z0            (1.11)
 ```
 
-This lands the ray on the **conic**, in closed form. `zeta0` is where the per-surface frame
-decision bites: with `t0 = 0`, `zeta0 = x0`.
+This lands the ray on the **conic**, in closed form. Eq. (1.6) is the frame shift: `zeta0`
+is the incoming ray's axial coordinate re-expressed about the next surface's vertex, which
+is why nothing outside these equations has to move the ray between frames.
 
 ### Deformation correction — 1968 Eqs. (1.12)–(1.21)
 
@@ -813,7 +817,7 @@ the second and third reproducing the paper's `dPi/dc` and `dPi/dK` when multipli
 | `VarRadius` | `d(sag)/dcv`, then the recursion | sag part verified |
 | `VarAsphK` | `d(sag)/dcc`, then the recursion | sag part verified |
 | `VarAsphCoeff` | `d(sag)/d(coefs[i])`, then the recursion | sag part verified. `coefs[i]` is `A(i+1)`, so `coefs[0]` — the `r^2` term — is outside the published series; see *The deformation series* |
-| `VarThickness` | `dPi/dt = N*X0`, then the recursion | neither part checked; a separation moves the whole downstream system, so it is a different family from a local surface displacement, and in the per-surface frame its derivative is taken at the frame transform |
+| `VarThickness` | `dPi/dt = N*X0`, then the recursion | neither part checked; a separation moves the whole downstream system, so it is a different family from a local surface displacement. `t` appears only in the transfer equations, which is why 1968 Eq. (4.13) needs a single product |
 
 The index `N` is a parameter in Feder's treatment (`dPi/dN = L`) but is not a Beam42
 variable, since glasses are chosen from catalogs rather than varied continuously.
@@ -1017,9 +1021,9 @@ Every step in the package names the paper and the equation it implements, in the
 departure is stated at the point it occurs rather than left to be inferred. The known
 departures:
 
-- the per-surface frame, so `t = 0` in the transfer equations;
-- the axis swap, Feder's `x` to our `z`;
-- the indeterminacy-avoiding variants, 1951 Eq. (12)'s spherical term and 1968 Eq. (1.3)'s
-  conic term;
-- the `K`-generalisation of the 1951 aspheric equations (12)–(15);
-- `K = cc + 1` at the prescription boundary.
+- the axis swap, Feder's `x` to our `z`, done once in `FederSystem.fromModel`;
+- 1968 Eq. (1.3) evaluated as `c*u/(1 + l)` rather than `(1 - l)/(c*K)`, which the paper
+  gives as the same quantity but which divides by `c*K`;
+- `K = cc + 1` at the prescription boundary, in `FederSurface.ofConicConstant`;
+- 1951 Eq. (10) generalised from its spherical form to `x - f - A = 0`, which is 1968
+  Eq. (2.2), so that the check applies to a deformed surface as well.

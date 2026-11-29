@@ -1261,13 +1261,20 @@ anchors even though the trial does not list them explicitly.
    RayOptics using the same samples, weights and reference point. Check the
    analytic Jacobian against central differences at the baseline and
    accepted design.
-3. **Add the remaining trial residuals.** Match the existing geometric MTF
-   calculation and its targets at both frequencies and orientations before
-   comparing solves. Convert percentage targets to fractions. Check MTF
-   values and derivatives separately, including the effect of histogram
-   binning or scale changes. Any smoother MTF estimator needs its own
-   validation against the existing estimator. Match the wavelength
-   weighting and reference-wavelength centroid. Implement the focal-length,
+3. **Add direct geometric MTF and the remaining trial residuals.** Use the
+   normalized cosine and sine sums in W. J. Smith, *Modern Optical Engineering*,
+   3rd ed. (2000), Sec. 11.9, Eqs. (11.35)–(11.36). Apply the sums to projected
+   Feder ray intercepts with their Gaussian quadrature weights. Evaluate the
+   magnitude at 10 and 20 cycles/mm in both directions, without a histogram,
+   FFT or frequency interpolation. Convert the trial's percentage targets to
+   fractions. Compare the direct and existing RayOptics estimators on identical
+   intercepts and weights, and check the direct values with a denser pupil
+   pattern before using the trial's 6-by-12 pattern in a solve. Differentiate
+   the sums through the intercepts at fixed weights and check each Jacobian row
+   against central differences. The magnitude derivative is singular at zero
+   OTF, so handle that case explicitly. For the polychromatic comparison,
+   match the existing wavelength weighting and reference-wavelength centroid.
+   Implement the focal-length,
    f-number and edge-gap residuals using the existing goal semantics and
    weights. For each eligible affected gap, the edge penalty anchors the
    separation at the smaller of the two bounding semi-diameters to its

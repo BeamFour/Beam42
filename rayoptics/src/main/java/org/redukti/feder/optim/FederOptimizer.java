@@ -50,6 +50,9 @@ public final class FederOptimizer {
             if (goal instanceof FederGoal.SpotRms spot) {
                 for (var sample : spot.samples())
                     checkRay(sample.ray());
+            } else if (goal instanceof FederGoal.GeometricMtf mtf) {
+                for (var sample : mtf.samples())
+                    checkRay(sample.ray());
             } else {
                 var aberration = (FederGoal.RayAberration) goal;
                 checkRay(aberration.ray());
@@ -192,6 +195,8 @@ public final class FederOptimizer {
             double value;
             if (goal instanceof FederGoal.SpotRms spot) {
                 value = spot(rays, spot).rms();
+            } else if (goal instanceof FederGoal.GeometricMtf mtf) {
+                value = mtf(rays, mtf, null);
             } else {
                 var aberration = (FederGoal.RayAberration) goal;
                 double[] coordinate = aberration.axis() == FederGoal.Axis.Y ? rays.y : rays.z;
@@ -214,9 +219,15 @@ public final class FederOptimizer {
             cumulative[i] = FederCumulative.of(trial.system(), trial.records(), i);
         }
         Spot[] spots = new Spot[goals.size()];
-        for (int i = 0; i < goals.size(); i++)
+        double[][] mtfSensitivities = new double[goals.size()][];
+        for (int i = 0; i < goals.size(); i++) {
             if (goals.get(i) instanceof FederGoal.SpotRms spot)
                 spots[i] = spot(rays, spot);
+            else if (goals.get(i) instanceof FederGoal.GeometricMtf mtf) {
+                mtfSensitivities[i] = new double[mtf.samples().size()];
+                mtf(rays, mtf, mtfSensitivities[i]);
+            }
+        }
 
         double[][] derivatives = new double[rays.size][];
         for (int j = 0; j < variables.size(); j++) {
@@ -228,6 +239,12 @@ public final class FederOptimizer {
                 double derivative;
                 if (goal instanceof FederGoal.SpotRms spot) {
                     derivative = spotDerivative(rays, spot, spots[i], derivatives);
+                } else if (goal instanceof FederGoal.GeometricMtf mtf) {
+                    int axis = mtf.axis() == FederGoal.Axis.Y ? 0 : 1;
+                    derivative = 0.0;
+                    for (int k = 0; k < mtf.samples().size(); k++)
+                        derivative += mtfSensitivities[i][k]
+                                * derivatives[mtf.samples().get(k).ray()][axis];
                 } else {
                     var aberration = (FederGoal.RayAberration) goal;
                     int axis = aberration.axis() == FederGoal.Axis.Y ? 0 : 1;
@@ -240,6 +257,32 @@ public final class FederOptimizer {
                 jacobian[i + j * stride] = scaled;
             }
         }
+    }
+
+    /** Smith's sine and cosine sums, with optional sensitivities to projected intercepts. */
+    private static double mtf(FederRays rays, FederGoal.GeometricMtf goal, double[] sensitivities) {
+        double[] coordinates = goal.axis() == FederGoal.Axis.Y ? rays.y : rays.z;
+        double origin = coordinates[goal.samples().get(0).ray()];
+        double angularFrequency = 2 * Math.PI * goal.frequency();
+        double cosine = 0.0, sine = 0.0, weight = 0.0;
+        for (var sample : goal.samples()) {
+            double phase = angularFrequency * (coordinates[sample.ray()] - origin);
+            cosine += sample.weight() * Math.cos(phase);
+            sine += sample.weight() * Math.sin(phase);
+            weight += sample.weight();
+        }
+        double norm = Math.hypot(cosine, sine);
+        double magnitude = norm / weight;
+        // At numerical zero use the zero subgradient of the complex magnitude.
+        if (sensitivities != null && magnitude > 8 * Math.ulp(1.0)) {
+            for (int i = 0; i < sensitivities.length; i++) {
+                var sample = goal.samples().get(i);
+                double phase = angularFrequency * (coordinates[sample.ray()] - origin);
+                sensitivities[i] = angularFrequency * (sample.weight() / weight)
+                        * ((sine / norm) * Math.cos(phase) - (cosine / norm) * Math.sin(phase));
+            }
+        }
+        return magnitude;
     }
 
     private record Spot(double y, double z, double totalWeight, double rms) {

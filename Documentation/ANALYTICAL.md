@@ -1353,6 +1353,35 @@ The accepted RMS is lower at all six fields and remains above the targets.
 These figures describe the fixed-launch, spot-only solve. Fresh aiming,
 aperture transmission and the full trial merit are checked in later steps.
 
+### Step 3 results: direct geometric MTF
+
+`FederGoal.GeometricMtf` evaluates Smith's normalized cosine and sine sums
+on the weighted intercepts. Its Jacobian differentiates through the projected
+intercepts. It uses zero sensitivity when the OTF magnitude is within eight
+ulps of zero on the unit scale. The goal uses Feder Z for sagittal and Y for
+tangential in this test.
+
+At 587.5618 nm, all 24 values agreed within `1e-10` with direct sums on
+the same RayOptics samples. On the 6-by-12 pattern the existing histogram
+and FFT estimator differed from the direct sum by up to 0.04690 MTF
+(4.69 percentage points). The maximum absolute error across 96 Jacobian
+entries was `1.75e-6` per solver coordinate against central differences
+with a step of `1e-7`.
+
+| Starting design sample | 6 by 12 | 24 by 48 | 36 by 72 |
+| --- | ---: | ---: | ---: |
+| Field 0, sagittal at 20 cycles/mm | 0.24819 | 0.00306 | 0.05302 |
+| Field 0.6, tangential at 10 cycles/mm | 0.36792 | 0.01991 | 0.01569 |
+| Field 0.4, tangential at 20 cycles/mm | 0.03335 | 0.07832 | 0.01292 |
+
+Physical aperture checks were enabled for all three patterns. The
+6-by-12 spot pattern is too coarse for the starting design's MTF goals.
+Even the two denser patterns differ by up to 0.06541 MTF. Establish pupil
+sampling convergence for the MTF evaluation before using these goals in
+a solve. This commit-sized step covers the monochromatic MTF goal and its
+validation. The first-order anchors, edge-gap residuals and
+polychromatic goals remain separate work.
+
 ## Stages 1-4 review
 
 **Recorded** 2026-11-29 01:57 UTC (Europe/London)

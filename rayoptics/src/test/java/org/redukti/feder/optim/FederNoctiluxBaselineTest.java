@@ -42,6 +42,10 @@ class FederNoctiluxBaselineTest {
     }
 
     private static Baseline baseline() throws Exception {
+        return baseline(6, 12);
+    }
+
+    private static Baseline baseline(int rings, int spokes) throws Exception {
         var specs = new OpticalBenchDataImporter.LensSpecifications();
         Path root = Path.of(System.getProperty("maven.multiModuleProjectDirectory",
                 System.getProperty("user.dir")));
@@ -53,7 +57,7 @@ class FederNoctiluxBaselineTest {
                 .build_optical_model(true, FIELDS, false, VigType.SetPupil, true, 0);
         assertEquals(0.0, model.optical_spec.defocus().get_focus());
         var analysis = SpotAnalysis.eval(model, new SpotOptions().use_gaussian_quadrature()
-                .num_rings(6).num_spokes(12).append_failed_rays(true).check_apertures(true));
+                .num_rings(rings).num_spokes(spokes).append_failed_rays(true).check_apertures(true));
         double[][] coefficients = new double[model.seq_model.get_num_surfaces()][];
         for (int i = 0; i < prescription._surface_list.size(); i++) {
             var surface = prescription._surface_list.get(i);
@@ -151,12 +155,7 @@ class FederNoctiluxBaselineTest {
         }
 
         var system = FederSystem.fromModel(model, wavelength, START, baseline.coefficients());
-        var variables = List.of(
-                new FederVariable(new FederPerturbation.Curvature(1), 1e-3),
-                new FederVariable(new FederPerturbation.Curvature(11), 1e-3),
-                new FederVariable(new FederPerturbation.Deformation(1, 2), 1e-6),
-                new FederVariable(new FederPerturbation.Deformation(11, 2), 1e-6));
-        var optimizer = new FederOptimizer(system, launches, variables, goals);
+        var optimizer = new FederOptimizer(system, launches, trialVariables(), goals);
         double[] start = optimizer.initialCoordinates();
         var initial = optimizer.evaluate(start);
         for (int i = 0; i < FIELDS.length; i++)
@@ -178,10 +177,98 @@ class FederNoctiluxBaselineTest {
                     result.residuals()[field] / micrometre + RMS_TARGETS[field]);
     }
 
+    private static List<FederVariable> trialVariables() {
+        return List.of(
+                new FederVariable(new FederPerturbation.Curvature(1), 1e-3),
+                new FederVariable(new FederPerturbation.Curvature(11), 1e-3),
+                new FederVariable(new FederPerturbation.Deformation(1, 2), 1e-6),
+                new FederVariable(new FederPerturbation.Deformation(11, 2), 1e-6));
+    }
+
+    @Test
+    void assessDirectGeometricMtf() throws Exception {
+        double[] coarse = assessMtf(baseline(), true);
+        double[] dense = assessMtf(baseline(24, 48), false);
+        double[] finer = assessMtf(baseline(36, 72), false);
+        for (int field = 0; field < FIELDS.length; field++) {
+            int offset = 4 * field;
+            System.out.printf(Locale.ROOT, "field %.1f MTF 6x12=%s 24x48=%s 36x72=%s%n",
+                    FIELDS[field], Arrays.toString(Arrays.copyOfRange(coarse, offset, offset + 4)),
+                    Arrays.toString(Arrays.copyOfRange(dense, offset, offset + 4)),
+                    Arrays.toString(Arrays.copyOfRange(finer, offset, offset + 4)));
+        }
+    }
+
+    private static double[] assessMtf(Baseline baseline, boolean compareHistogram) {
+        var model = baseline.model();
+        double wavelength = model.seq_model.central_wavelength();
+        var system = FederSystem.fromModel(model, wavelength, START, baseline.coefficients());
+        var launches = new ArrayList<RayLaunch>();
+        var goals = new ArrayList<FederGoal>();
+        var monochromatic = new SpotAnalysisResult(true);
+        double[] directRayOptics = new double[4 * FIELDS.length];
+        for (int field = 0; field < FIELDS.length; field++) {
+            var grid = baseline.analysis().spot_results.get(field).trace_results.stream()
+                    .filter(candidate -> candidate.wvl == wavelength).findFirst().orElseThrow();
+            var samples = new ArrayList<FederGoal.SpotSample>();
+            for (var item : grid.grid) {
+                if (!item.valid) continue;
+                samples.add(new FederGoal.SpotSample(launches.size(), item.weight));
+                launches.add(RayLaunch.fromRayOptics(item.ray_pkg, START));
+            }
+            if (compareHistogram)
+                monochromatic.add(model.optical_spec.fov.fields[field], List.of(grid), wavelength);
+            for (int index = 0; index < 4; index++) {
+                double frequency = index < 2 ? 10 : 20;
+                boolean sagittal = index % 2 == 0;
+                double cosine = 0, sine = 0, weight = 0;
+                for (var item : grid.grid) {
+                    if (!item.valid) continue;
+                    double phase = 2 * Math.PI * frequency * (sagittal ? item.pupil.x : item.pupil.y);
+                    cosine += item.weight * Math.cos(phase);
+                    sine += item.weight * Math.sin(phase);
+                    weight += item.weight;
+                }
+                directRayOptics[goals.size()] = Math.hypot(cosine, sine) / weight;
+                goals.add(new FederGoal.GeometricMtf(samples,
+                        sagittal ? FederGoal.Axis.Z : FederGoal.Axis.Y,
+                        frequency, MTF_TARGETS[index][field] / 100.0, 1.0));
+            }
+        }
+        var optimizer = new FederOptimizer(system, launches, trialVariables(), goals);
+        var start = optimizer.initialCoordinates();
+        double[] values = optimizer.evaluate(start).residuals();
+        for (int row = 0; row < values.length; row++) {
+            values[row] += goals.get(row).target();
+            assertEquals(directRayOptics[row], values[row], 1e-10, "direct MTF row " + row);
+        }
+        if (compareHistogram) {
+            var histogram = monochromatic.computeMTFs(new int[]{10, 20});
+            double maxDifference = 0.0;
+            for (int field = 0; field < FIELDS.length; field++) {
+                for (int index = 0; index < 4; index++) {
+                    var curve = histogram[index / 2];
+                    double value = index % 2 == 0 ? curve.sag_mtf_by_field[field]
+                            : curve.tan_mtf_by_field[field];
+                    assertTrue(Double.isFinite(value));
+                    maxDifference = Math.max(maxDifference, Math.abs(value - values[4 * field + index]));
+                }
+            }
+            double jacobianError = checkJacobian(optimizer, start, 1e-7, 2e-6);
+            System.out.printf(Locale.ROOT, "MTF histogram max difference=%g, Jacobian max error=%g%n",
+                    maxDifference, jacobianError);
+        }
+        return values;
+    }
+
     private static double checkJacobian(FederOptimizer optimizer, double[] coordinates) {
+        return checkJacobian(optimizer, coordinates, 1e-6, 2e-8);
+    }
+
+    private static double checkJacobian(FederOptimizer optimizer, double[] coordinates,
+                                        double step, double tolerance) {
         var evaluation = optimizer.evaluate(coordinates);
         int rows = evaluation.residuals().length;
-        double step = 1e-6;
         double maxError = 0.0;
         for (int column = 0; column < coordinates.length; column++) {
             double[] plus = coordinates.clone(), minus = coordinates.clone();
@@ -192,7 +279,7 @@ class FederNoctiluxBaselineTest {
             for (int row = 0; row < rows; row++) {
                 double finiteDifference = (fPlus[row] - fMinus[row]) / (2 * step);
                 double analytic = evaluation.jacobian()[row + column * rows];
-                assertEquals(finiteDifference, analytic, 2e-8,
+                assertEquals(finiteDifference, analytic, tolerance,
                         "Jacobian row " + row + ", column " + column);
                 maxError = Math.max(maxError, Math.abs(finiteDifference - analytic));
             }

@@ -5,8 +5,9 @@ package org.redukti.feder.optim;
 
 import java.util.List;
 
-/** Image-plane goals. Positions, targets and residuals use optical system units. */
-public sealed interface FederGoal permits FederGoal.SpotRms, FederGoal.RayAberration {
+/** Image-plane goals. Lengths use optical system units and MTF is a fraction. */
+public sealed interface FederGoal permits FederGoal.SpotRms, FederGoal.RayAberration,
+        FederGoal.GeometricMtf {
     double target();
     double weight();
 
@@ -38,6 +39,18 @@ public sealed interface FederGoal permits FederGoal.SpotRms, FederGoal.RayAberra
         public RayAberration {
             if (ray < 0 || referenceRay < 0 || axis == null)
                 throw new IllegalArgumentException("invalid ray aberration goal");
+            validateGoal(target, weight);
+        }
+    }
+
+    /** Direct weighted geometric MTF at a frequency in cycles per system unit. */
+    record GeometricMtf(List<SpotSample> samples, Axis axis, double frequency,
+                        double target, double weight) implements FederGoal {
+        public GeometricMtf {
+            samples = List.copyOf(samples);
+            if (samples.isEmpty() || axis == null || !(frequency > 0.0)
+                    || !Double.isFinite(2 * Math.PI * frequency) || target < 0.0 || target > 1.0)
+                throw new IllegalArgumentException("invalid geometric MTF goal");
             validateGoal(target, weight);
         }
     }

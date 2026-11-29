@@ -1502,8 +1502,31 @@ corrected residual among those samples is 2.06e-5 waves.
 
 The finite-sphere correction explains the large edge-of-pupil differences on
 this wide-angle design as well as on the 58 mm example. This comparison
-covers OPD values along the meridional pupil cut. Paired OPD derivatives,
-skew rays, and other wavelengths remain outside this check.
+covers OPD values along the meridional pupil cut.
+
+#### Gaussian quadrature at field 0.700
+
+The same prescription was checked at normalized field 0.700 using the
+RayOptics Gaussian quadrature generator with three rings and four spokes.
+The normalized radii were 0.335711, 0.707107 and 0.941965. The two spokes
+along pupil `x` give six skew rays. All six passed the physical aperture
+checks. The reference sphere radius was 95.7296 mm at 587.5618 nm.
+
+| Samples | Passed apertures | Max absolute raw difference, waves | Max absolute corrected residual, waves |
+| --- | ---: | ---: | ---: |
+| Skew spokes | 6/6 | 9.0e-5 | 1.87e-6 |
+| Meridional spokes | 5/6 | 1.4e-4 | 1.65e-5 |
+| All spokes with aperture checks off | 12/12 traced | 0.13476 | 1.65e-5 |
+
+The only clipped sample was on the outer ring of the positive meridional
+spoke. With aperture checks off, its 0.13476-wave difference was accounted
+for by a 0.13475-wave correction. The two skew spokes agreed with each
+other to the reported precision. These results check OPD values at the
+quadrature nodes. They do not measure quadrature convergence or validate
+the derivatives of the sheared OPD pairs used by the contrast goals.
+
+Run `FederOpdComparisonProbe` with the prescription path, `true` for
+aperture checks, and `0.7` as the third argument to reproduce this check.
 
 ### What this gives the contrast goals
 

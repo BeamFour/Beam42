@@ -9,13 +9,16 @@ import org.redukti.mathlib.Vector2;
 import org.redukti.rayoptics.analysis.WavefrontAberrationAnalysis;
 import org.redukti.rayoptics.optical.OpticalModel;
 import org.redukti.rayoptics.raytr.PupilType;
+import org.redukti.rayoptics.raytr.RayPkg;
 import org.redukti.rayoptics.raytr.Trace;
 import org.redukti.rayoptics.raytr.TraceOptions;
+import org.redukti.rayoptics.raytr.TraceRingsDef;
 import org.redukti.rayoptics.specs.Field;
 import org.redukti.spec.Prescription;
 import org.redukti.spec.RayOpticsModelBuilder;
 import org.redukti.spec.VigType;
 
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -28,7 +31,8 @@ import java.util.List;
  * by something simple, which bears directly on whether a goal expressed in one could be
  * differentiated through the other.
  *
- * <p>Optional arguments are the prescription path and whether to check apertures.
+ * <p>Optional arguments are the prescription path, whether to check apertures,
+ * and a normalized field for a 3-ring, 4-spoke Gaussian quadrature comparison.
  */
 public class FederOpdComparisonProbe {
 
@@ -53,7 +57,14 @@ public class FederOpdComparisonProbe {
         boolean checkApertures = args.length > 1 && Boolean.parseBoolean(args[1]);
         specs.parse_file(prescriptionPath);
         Prescription prescription = Prescription.build_prescription(specs, true);
-        double[] fields = {0.0, 0.5, 0.707, 0.85, 1.0};
+        boolean quadrature = args.length > 2;
+        double targetField = quadrature ? Double.parseDouble(args[2]) : 0.0;
+        double[] fields = quadrature ? new double[]{0.0, targetField, 1.0}
+                : new double[]{0.0, 0.5, 0.707, 0.85, 1.0};
+        var pupils = quadrature
+                ? Trace.generate_gaussian_quadrature(new TraceRingsDef(), 3, 4).stream()
+                        .map(point -> point.pupil()).toList()
+                : Arrays.stream(PUPILS).mapToObj(y -> new Vector2(0.0, y)).toList();
         OpticalModel model = new RayOpticsModelBuilder(prescription)
                 .build_optical_model(true, fields, false, VigType.SetPupil, true, 0);
         double wavelength = model.seq_model.central_wavelength();
@@ -74,6 +85,8 @@ public class FederOpdComparisonProbe {
 
         for (int fi = 0; fi < model.optical_spec.fov.fields.length; fi++) {
             Field field = model.optical_spec.fov.fields[fi];
+            if (quadrature && field.y != targetField)
+                continue;
             var coords = Trace.setup_pupil_coords(model, field, wavelength, focus,
                     null, null);
             field.chief_ray = coords.chief_ray_pkg;
@@ -82,25 +95,24 @@ public class FederOpdComparisonProbe {
             double sphereRadius = field.ref_sphere.ref_sphere_radius;
             System.out.printf("field %.3f, reference sphere R = %.4f mm%n",
                     field.y, sphereRadius);
-            System.out.println("   pupil        H (waves)     ours (waves)    "
+            System.out.println("    pupil x,y           H (waves)     ours (waves)    "
                     + "H - ours      correction    residual     h (mm)");
 
             // Lane 0 is the chief ray, as H requires.
-            FederRays rays = new FederRays(PUPILS.length + 1);
-            Double[] ourOpd = new Double[PUPILS.length];
-            boolean[] launched = new boolean[PUPILS.length];
-            if (!place(model, field, wavelength, to, 0.0, rays, 0))
+            FederRays rays = new FederRays(pupils.size() + 1);
+            Double[] ourOpd = new Double[pupils.size()];
+            boolean[] launched = new boolean[pupils.size()];
+            if (!place(coords.chief_ray_pkg.chief_ray, rays, 0))
                 continue;
-            for (int i = 0; i < PUPILS.length; i++) {
-                launched[i] = place(model, field, wavelength, to, PUPILS[i], rays, i + 1);
+            for (int i = 0; i < pupils.size(); i++) {
+                Vector2 pupil = pupils.get(i);
+                var result = Trace.trace_safe(model, pupil, field, wavelength, to);
+                launched[i] = place(result.pkg, rays, i + 1);
                 if (!launched[i]) {
                     rays.invalidate(i + 1);
                     continue;
                 }
-                var result = Trace.trace_safe(model, new Vector2(0.0, PUPILS[i]), field,
-                        wavelength, to);
-                ourOpd[i] = result.pkg == null ? null
-                        : WavefrontAberrationAnalysis.opd(model, new Vector2(0.0, PUPILS[i]),
+                ourOpd[i] = WavefrontAberrationAnalysis.opd(model, pupil,
                         1, result.pkg, field, wavelength, focus);
             }
 
@@ -109,21 +121,22 @@ public class FederOpdComparisonProbe {
             var principal = FederWaveAberration.atImage(rays, system, records, 0, starts[0]);
             double n = FederWaveAberration.imageIndex(system);
 
-            for (int i = 0; i < PUPILS.length; i++) {
+            for (int i = 0; i < pupils.size(); i++) {
+                Vector2 pupil = pupils.get(i);
+                String label = String.format("(%+.6f,%+.6f)", pupil.x, pupil.y);
                 if (!launched[i]) {
-                    System.out.printf("  %6.3f   RayOptics launch unavailable%n", PUPILS[i]);
+                    System.out.printf("  %s   RayOptics launch unavailable%n", label);
                     continue;
                 }
                 if (!rays.valid[i + 1]) {
-                    System.out.printf("  %6.3f   Feder ray failed%n", PUPILS[i]);
+                    System.out.printf("  %s   Feder ray failed%n", label);
                     continue;
                 }
                 var atImage = FederWaveAberration.atImage(rays, system, records, i + 1,
                         starts[i + 1]);
                 double h = FederWaveAberration.h(principal, atImage, n) / lambda;
                 if (ourOpd[i] == null) {
-                    System.out.printf("  %6.3f   %12.5f   our OPD unavailable%n",
-                            PUPILS[i], h);
+                    System.out.printf("  %s   %12.5f   our OPD unavailable%n", label, h);
                     continue;
                 }
                 double ours = ourOpd[i];
@@ -135,8 +148,8 @@ public class FederOpdComparisonProbe {
                 double predicted = FederWaveAberration.finiteSphereCorrection(
                         principal, atImage, n, sphereRadius) / lambda;
                 double observed = h - ours;
-                System.out.printf("  %6.3f   %12.5f   %12.5f   %12.5f   %12.5f   %+10.3e   %8.4f%n",
-                        PUPILS[i], h, ours, observed, predicted,
+                System.out.printf("  %s   %12.5f   %12.5f   %12.5f   %12.5f   %+10.3e   %8.4f%n",
+                        label, h, ours, observed, predicted,
                         observed - predicted,
                         miss);
             }
@@ -144,13 +157,11 @@ public class FederOpdComparisonProbe {
         }
     }
 
-    private static boolean place(OpticalModel model, Field field, double wavelength,
-                                 TraceOptions to, double pupil, FederRays rays, int lane) {
-        var result = Trace.trace_safe(model, new Vector2(0.0, pupil), field, wavelength, to);
-        if (result.pkg == null || result.pkg.ray.size() < 2)
+    private static boolean place(RayPkg ray, FederRays rays, int lane) {
+        if (ray == null || ray.ray.size() < 2)
             return false;
-        var atFirst = result.pkg.ray.get(1);
-        var arriving = result.pkg.ray.get(0).d;
+        var atFirst = ray.ray.get(1);
+        var arriving = ray.ray.get(0).d;
         double s = (-START - atFirst.p.z) / arriving.z;
         rays.set(lane, 0.0, atFirst.p.y + s * arriving.y, atFirst.p.x + s * arriving.x,
                 arriving.z, arriving.y, arriving.x);

@@ -142,6 +142,27 @@ public final class FederSurface {
         return sum;
     }
 
+    /**
+     * {@code A'' = sum j*(j-1)*A(j)*u^(j-2)}, Eq. (3.10). Used only by the perturbation
+     * matrices, through {@code G} of Eq. (3.11).
+     */
+    public double deformationCurvature(double u) {
+        double sum = 0.0;
+        double power = 1.0;                     // u^(j-2) with j = 2
+        int j = 2;
+        for (double coefficient : a) {
+            sum += j * (j - 1) * coefficient * power;
+            power *= u;
+            j++;
+        }
+        return sum;
+    }
+
+    /** {@code G = 4*A'' + K*c^3/l^3}, Eq. (3.11). */
+    public double g(double u, double l) {
+        return 4.0 * deformationCurvature(u) + k * c * c * c / (l * l * l);
+    }
+
     /** The sag {@code x = f + A}, Eq. (1.5). */
     public double sag(double u) {
         return f(u, l(u)) + deformation(u);

@@ -143,6 +143,9 @@ public final class FederTrace {
             ey = -to.c * y1;
             ez = -to.c * z1;
             xi = root;                                                    // (1.23)
+            // The simplification skips (1.15), but the perturbation matrices of Table I
+            // need F at every surface, so it is computed here rather than left at zero.
+            slope = normalSlope(to, u, l);                                // (1.15)
         }
         else {
             // --- General normal, Eqs. (1.13)-(1.17). Equivalent to (1.22) when K = 1 and
@@ -248,6 +251,13 @@ public final class FederTrace {
             record.dx[i] = rays.dx[i];
             record.dy[i] = rays.dy[i];
             record.dz[i] = rays.dz[i];
+            // The starting surface is a locating plane, so its normal is the axis and
+            // nothing refracts there. The perturbation matrices read both, and leaving
+            // them zero would divide by zero: the result multiplies a zero vector, but
+            // zero times NaN is NaN.
+            record.ex[i] = 1.0;
+            record.xi[i] = rays.dx[i];
+            record.xiPrime[i] = rays.dx[i];
         }
     }
 

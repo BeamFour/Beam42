@@ -850,6 +850,66 @@ What stage 3 does establish is that the local half is right inside Feder's own t
 every parameter kind including the separation and the index, which the earlier `FederProbe`
 measurement against our trace did not cover.
 
+### Stage 4: the perturbation recursion
+
+[FederPerturbation](../rayoptics/src/main/java/org/redukti/feder/FederPerturbation.java)
+propagates `(D_p y, D_p z, D_p Y, D_p Z)` surface by surface, Eqs. (6.1)-(6.4), with the
+matrix elements of Table I and the direct terms of Table II. Both matrices of Eq. (6.2) are
+the identity in half, so the code carries eight coefficients each rather than two 4x4
+blocks.
+
+This is the **forward** form: one pass per parameter, which is what the paper recommends
+when intermediate results are wanted. The cumulative matrices of Eqs. (6.8)-(6.9) — one
+backward pass serving every parameter — are the form that pays for a whole Jacobian and are
+not implemented yet. When they are, the two must agree, which is a free check.
+
+`FederRecursionProbe` ([rayoptics/src/test/java/org/redukti/examples/FederRecursionProbe.java](../rayoptics/src/test/java/org/redukti/examples/FederRecursionProbe.java))
+compares all four components against central differences of a retraced perturbed system, on
+the primary test case: four surfaces, five parameter kinds, four rays of which two are skew,
+354 comparisons.
+
+| relative step | median | worst |
+| --- | --- | --- |
+| 1e-2 | 1.7e-07 | 8.7e-04 |
+| 1e-3 | 3.1e-09 | 3.3e-03 |
+| 1e-4 | 4.4e-10 | 8.6e-02 |
+| 1e-6 | 4.4e-09 | 1.0e+00 |
+| 1e-8 | 4.4e-07 | 1.0e+00 |
+
+The median has an optimum at 1e-4 and rises both ways, truncation on one side and rounding
+on the other, which is what a correct derivative does. The worst entries improve
+monotonically as the step grows and are all high-order deformation coefficients: on surface
+20 those are of order 1e-17, so a relative step perturbs the trace below its own precision
+and the difference is noise. No systematic error behaves that way.
+
+Locked in `FederPerturbationTest`
+([rayoptics/src/test/java/org/redukti/feder/FederPerturbationTest.java](../rayoptics/src/test/java/org/redukti/feder/FederPerturbationTest.java)),
+on a synthetic system whose coefficients a difference can resolve, with steps sized by their
+predicted effect rather than by the parameter's own magnitude.
+
+### Two bugs stage 4 produced, both instructive
+
+**Table I is transposed if read carelessly.** Its entries are "the derivative of the column
+quantity with respect to the row quantity", and the refraction block's off-diagonal pairs
+were read the wrong way round, giving `dY1/dz1` where `dZ1/dy1` belonged. The entries are
+individually plausible, so nothing looked wrong.
+
+It was invisible to every meridional ray. With `z = 0` and `Z = 0` throughout, those
+elements multiply zero and half of Table I is never evaluated. **Skew rays are not an
+embellishment of this test, they are the only thing that reaches those elements**, and the
+test now asserts that a skew ray's `D_p z` and `D_p Z` are genuinely non-zero so the
+coverage cannot quietly lapse.
+
+**The spherical fast path left `F` at zero.** Eqs. (1.22)-(1.23) skip Eq. (1.15), so the
+trace never computed `F = 2*A' + c/l` on a spherical surface — correct for tracing, wrong
+for Table I, which needs `F` at every surface. The effect was a uniformly wrong recursion
+at most surfaces. A specialisation that is valid for one purpose is not automatically valid
+for another, and there is now a test asserting `F = c/l` on a spherical surface.
+
+Both errors showed the same way: discrepancies of order one, uniform across parameters,
+which says the propagation rather than the direct terms. That diagnostic is worth
+remembering — a wrong Table II entry would have moved one parameter, not all of them.
+
 
 `FederProbe` ([rayoptics/src/test/java/org/redukti/examples/FederProbe.java](../rayoptics/src/test/java/org/redukti/examples/FederProbe.java))
 checks the local path derivative against a finite difference of the *existing* trace on the
@@ -965,7 +1025,7 @@ Each stage is independently useful and independently verifiable.
    the infinite object.
 3. **The local path derivative**, Eq. (6.13) — **done**, see *Stage 3*. Already verified
    against our trace; re-verify inside the new one, where it is a step rather than a probe.
-4. **The perturbation recursion**, Eqs. (6.1)–(6.9) with Tables I–III, for one variable and
+4. **The perturbation recursion**, Eqs. (6.1)–(6.9) with Tables I–III — **done** in its forward form, see *Stage 4*. For one variable and
    one surface type, checked against the finite-difference column by step sweep. This is
    transcription of tabulated expressions rather than derivation, so the risk is clerical:
    roughly fifty cells, each independently checkable.

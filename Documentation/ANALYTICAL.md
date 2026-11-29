@@ -1223,6 +1223,73 @@ For the 14 mm example at field 0.700, the eleven aperture-passing rays from the
 both traces. Varying only back focus reduced the fixed-launch RMS to 1.68263
 micrometres with a -0.005705 mm shift. MINPACK returned status 1.
 
+## Next optimizer test: Noctilux trial 3
+
+Use the starting prescription in
+[US 3,459,468 Example 1](../Examples/jfotoptix/leica-m-noctilux-50mm-f1.2/US003459468_Example01.txt)
+and the settings in its `[trial 3]` block. The first and last optical
+surfaces start with zero aspheric coefficients. Set up the goals and
+variables explicitly in a test under `org.redukti.feder.optim`. A trial
+parser or optimizer builder is unnecessary for this test.
+
+| Trial 3 target | Field 0 | 0.2 | 0.4 | 0.6 | 0.8 | 1.0 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Spot RMS, micrometres | 10 | 10 | 20 | 30 | 45 | 50 |
+| Sagittal MTF at 10 cycles/mm, % | 81 | 80 | 75 | 75 | 60 | 40 |
+| Tangential MTF at 10 cycles/mm, % | 81 | 60 | 55 | 65 | 60 | 40 |
+| Sagittal MTF at 20 cycles/mm, % | 52 | 40 | 40 | 40 | 45 | 25 |
+| Tangential MTF at 20 cycles/mm, % | 52 | 30 | 25 | 10 | 34 | 20 |
+
+Trial 3 uses unit spot-goal weights, 6-ring by 12-spoke Gaussian spot
+sampling, spot aperture checks and edge-gap penalties. Ray-aberration goals
+are disabled. The existing builder adds effective focal length and f-number
+anchors even though the trial does not list them explicitly.
+
+1. **Capture the baseline.** Load the unoptimized prescription and record the
+   existing trial's baseline residuals, wavelengths, weights, pupil settings
+   and viable samples without running the solve. Capture each physical ray
+   launch and its sample weight once. Enable aperture checks during capture.
+   Keep the accepted sample set, launches and image plane fixed during the
+   Feder solve. Use the same launches and image plane for baseline
+   RayOptics/Feder comparisons.
+2. **Start with six spot RMS goals.** At the reference wavelength, build one
+   goal per field from the captured samples and the targets above. Convert
+   the targets from micrometres to system units. Begin with a small subset
+   of the trial variables, for example the curvatures and fourth-order
+   coefficients on the first and last optical surfaces. This fits the six
+   residuals available to MINPACK. Compare the baseline RMS values against
+   RayOptics using the same samples, weights and reference point. Check the
+   analytic Jacobian against central differences at the baseline and
+   accepted design.
+3. **Add the remaining trial residuals.** Match the existing geometric MTF
+   calculation and its targets at both frequencies and orientations before
+   comparing solves. Convert percentage targets to fractions. Check MTF
+   values and derivatives separately, including the effect of histogram
+   binning or scale changes. Any smoother MTF estimator needs its own
+   validation against the existing estimator. Match the wavelength
+   weighting and reference-wavelength centroid. Implement the focal-length,
+   f-number and edge-gap residuals using the existing goal semantics and
+   weights. For each eligible affected gap, the edge penalty anchors the
+   separation at the smaller of the two bounding semi-diameters to its
+   positive starting value.
+4. **Expand to the full trial variables.** Use all eligible curvatures and
+   the conic and four polynomial terms on each of the two aspheres.
+   Keep centre thicknesses and back focus fixed. Confirm the surface
+   mapping from prescription indices 0 and 10 to Feder surfaces 1 and 11.
+   Coefficient slots 1 through 4 map to `A(2)` through `A(5)`. The
+   old coefficient scale multiplies the physical value, so the Feder
+   change per solver unit is its reciprocal. Use curvature coordinates
+   with appropriate scales and account for the reciprocal radius mapping
+   when comparing steps or Jacobians against the existing optimizer.
+5. **Round-trip and re-evaluate.** Write the accepted geometry to a copy
+   of the prescription and rebuild both models to check the round-trip.
+   Compare the starting and accepted designs first on the frozen launches,
+   then with fresh RayOptics aiming, vignetting and aperture checks.
+   Report spot RMS, sagittal and tangential MTF, focal length, f-number,
+   edge gaps and transmitted sample counts. Report the fit to the trial
+   targets separately from absolute improvement, since a target residual
+   can increase when a quantity moves past its target.
+
 ## Stages 1-4 review
 
 **Recorded** 2026-11-29 01:57 UTC (Europe/London)

@@ -1450,8 +1450,68 @@ provide.
 
 **And it bears on the contrast goals.** They operate in the small-phase regime, which is
 precisely where the two agree. That makes `dH/dp` a candidate surrogate for the derivative
-of our OPD there, rather than the unrelated quantity it looked like. Agreement in value does
-not prove agreement in derivative, so this is a lead to test, not a conclusion.
+of our OPD there, rather than the unrelated quantity it looked like.
+
+### Why they differ, exactly
+
+**Neither implementation approximates anything.** The difference is the definition of the
+reference surface, and it is predictable in closed form.
+
+`H` is a limit: Eq. (6) defines it as the reference sphere radius goes to infinity. For a
+finite sphere of radius `R` centred on the image point, a ray passing at perpendicular
+distance `h` from that point crosses the sphere at `sqrt(R^2 - h^2)` from the foot of the
+perpendicular, where the principal ray crosses at `R`. The path difference that introduces
+is `N'*[R - sqrt(R^2 - h^2)]`, so
+
+```
+OPD_finite = H - N'*h^2/(2*R) + O(h^4/R^3)
+```
+
+with `h^2 = dy^2 + dz^2 - (dy*Y' + dz*Z')^2`, the squared closest approach of the ray to the
+image point, computed from the intercept offsets and the image-space direction cosines.
+
+Measured on the primary test case, wherever the effect rises above the noise floor of about
+1e-4 waves:
+
+| observed `H - ours`, waves | predicted `N'h^2/(2R)` | ratio | `h`, mm |
+| --- | --- | --- | --- |
+| 31.01684 | 31.01149 | 1.0002 | 1.3652 |
+| 0.57409 | 0.57423 | 0.9998 | 0.1858 |
+| 0.06491 | 0.06489 | 1.0003 | 0.0625 |
+| 0.00894 | 0.00891 | 1.0031 | 0.0231 |
+
+And the residual two parts in ten thousand is itself the next term: the expansion of
+`R - sqrt(R^2 - h^2)` continues `+ h^4/(8*R^3)`, a relative correction of `h^2/(4*R^2)`,
+which is 1.8e-4 at `h = 1.365` and `R = 51.15` — the 1.0002 observed.
+
+So the question "is there an approximation somewhere" has a clean answer: no. Both compute
+exactly what they define, the two definitions differ by a known geometric term, and that
+term accounts for the discrepancy to the next order.
+
+Which is the right one depends on the use. For diffraction the finite sphere at the exit
+pupil distance is the physically meaningful reference, so ours is the one an MTF wants.
+Feder's infinite sphere is the large-`R` limit of it, exact when the exit pupil is far and
+negligible when the aberration is small; he adopts it because it is what makes the
+derivatives tractable.
+
+### What this gives the contrast goals
+
+The relation is now explicit rather than approximate, so the derivative is too:
+
+```
+d(OPD_finite)/dp = dH/dp - d[N'*h^2/(2*R)]/dp
+```
+
+Every piece is available. `dH/dp` is Eq. (6.12). `h` is a function of the intercept offsets
+and direction cosines at the focal plane, so `d(h^2)/dp` follows from the recursion by the
+chain rule. The remaining term is `dR/dp`, the motion of the reference sphere itself, which
+is ours to work out and is the one genuinely new piece.
+
+That is a better position than "the two quantities are unrelated", which is where this
+document started, and better than "they happen to agree": the correction is known, bounded,
+and vanishes as `h` does. On the primary test case it is below 1e-4 waves for every ray with
+less than 0.01 mm of transverse aberration, which at field 0.707 is every pupil zone a real
+aperture would pass.
 
 ### Feder's parameter set, and what else he differentiates
 

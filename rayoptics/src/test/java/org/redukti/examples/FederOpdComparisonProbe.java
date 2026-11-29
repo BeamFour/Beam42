@@ -75,9 +75,11 @@ public class FederOpdComparisonProbe {
             field.chief_ray = coords.chief_ray_pkg;
             field.ref_sphere = coords.ref_sphere;
 
-            System.out.printf("field %.3f%n", field.y);
+            double sphereRadius = field.ref_sphere.ref_sphere_radius;
+            System.out.printf("field %.3f, reference sphere R = %.4f mm%n",
+                    field.y, sphereRadius);
             System.out.println("   pupil        H (waves)     ours (waves)    "
-                    + "difference      ratio");
+                    + "H - ours      N'h^2/2R    ratio      h (mm)");
 
             // Lane 0 is the chief ray, as H requires.
             FederRays rays = new FederRays(PUPILS.length + 1);
@@ -112,10 +114,22 @@ public class FederOpdComparisonProbe {
                     continue;
                 }
                 double ours = ourOpd[i];
-                System.out.printf("  %6.3f   %12.5f   %12.5f   %12.5f   %10s%n",
-                        PUPILS[i], h, ours, h - ours,
-                        Math.abs(ours) > 1.0e-6
-                                ? String.format("%.4f", h / ours) : "-");
+                // The finite sphere of radius R crosses the ray sqrt(R^2 - d^2) from the
+                // foot of the perpendicular rather than R, where d is the ray's closest
+                // approach to the image point. So the two measures should differ by
+                // N'*d^2/(2R), to leading order, and by nothing else.
+                var image = records.get(system.surfaces.length - 1);
+                double dy = image.y[i + 1] - image.y[0];
+                double dz = image.z[i + 1] - image.z[0];
+                double along = dy * image.dy[i + 1] + dz * image.dz[i + 1];
+                double miss = Math.sqrt(Math.max(0.0, dy * dy + dz * dz - along * along));
+                double predicted = n * miss * miss / (2.0 * sphereRadius) / lambda;
+                double observed = h - ours;
+                System.out.printf("  %6.3f   %12.5f   %12.5f   %12.5f   %10.5f   %8s   %8.4f%n",
+                        PUPILS[i], h, ours, observed, predicted,
+                        Math.abs(predicted) > 1.0e-4
+                                ? String.format("%.4f", observed / predicted) : "-",
+                        miss);
             }
             System.out.println();
         }

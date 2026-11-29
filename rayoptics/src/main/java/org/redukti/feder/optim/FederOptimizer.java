@@ -53,6 +53,9 @@ public final class FederOptimizer {
             } else if (goal instanceof FederGoal.GeometricMtf mtf) {
                 for (var sample : mtf.samples())
                     checkRay(sample.ray());
+            } else if (goal instanceof FederGoal.EdgeGap gap) {
+                if (gap.surface() >= image - 1)
+                    throw new IllegalArgumentException("edge gap must lie between optical surfaces");
             } else {
                 var aberration = (FederGoal.RayAberration) goal;
                 checkRay(aberration.ray());
@@ -181,14 +184,14 @@ public final class FederOptimizer {
             if (!rays.valid[i] || !Double.isFinite(rays.y[i]) || !Double.isFinite(rays.z[i]))
                 return null;
         }
-        double[] residuals = residuals(rays);
+        double[] residuals = residuals(system, rays);
         for (double residual : residuals)
             if (!Double.isFinite(residual))
                 return null;
         return new Trial(system, rays, records, residuals);
     }
 
-    private double[] residuals(FederRays rays) {
+    private double[] residuals(FederSystem system, FederRays rays) {
         double[] residuals = new double[goals.size()];
         for (int i = 0; i < goals.size(); i++) {
             FederGoal goal = goals.get(i);
@@ -197,6 +200,8 @@ public final class FederOptimizer {
                 value = spot(rays, spot).rms();
             } else if (goal instanceof FederGoal.GeometricMtf mtf) {
                 value = mtf(rays, mtf, null);
+            } else if (goal instanceof FederGoal.EdgeGap gap) {
+                value = FederGoal.EdgeGap.gapAt(system, gap.surface(), gap.height());
             } else {
                 var aberration = (FederGoal.RayAberration) goal;
                 double[] coordinate = aberration.axis() == FederGoal.Axis.Y ? rays.y : rays.z;
@@ -245,6 +250,8 @@ public final class FederOptimizer {
                     for (int k = 0; k < mtf.samples().size(); k++)
                         derivative += mtfSensitivities[i][k]
                                 * derivatives[mtf.samples().get(k).ray()][axis];
+                } else if (goal instanceof FederGoal.EdgeGap gap) {
+                    derivative = edgeDerivative(trial.system(), gap, variable.parameter());
                 } else {
                     var aberration = (FederGoal.RayAberration) goal;
                     int axis = aberration.axis() == FederGoal.Axis.Y ? 0 : 1;
@@ -257,6 +264,18 @@ public final class FederOptimizer {
                 jacobian[i + j * stride] = scaled;
             }
         }
+    }
+
+    private static double edgeDerivative(FederSystem system, FederGoal.EdgeGap gap,
+                                         FederPerturbation.Parameter parameter) {
+        int surface = parameter.surface();
+        if (parameter instanceof FederPerturbation.Separation)
+            return surface == gap.surface() ? 1.0 : 0.0;
+        if (surface != gap.surface() && surface != gap.surface() + 1)
+            return 0.0;
+        double sag = FederPerturbation.sagSensitivity(system.surfaces[surface],
+                gap.height() * gap.height(), parameter);
+        return surface == gap.surface() ? -sag : sag;
     }
 
     /** Smith's sine and cosine sums, with optional sensitivities to projected intercepts. */

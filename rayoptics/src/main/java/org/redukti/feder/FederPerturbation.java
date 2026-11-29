@@ -165,7 +165,17 @@ public final class FederPerturbation {
      */
     static double sagSensitivity(FederSurface surface, FederTrace.Surface at, int ray,
                                  Parameter p) {
-        double u = at.u[ray], l = at.l[ray], f = at.f[ray];
+        return sagSensitivity(surface, at.u[ray], at.l[ray], at.f[ray], p);
+    }
+
+    /** Sag derivative at fixed squared height for the given parameter kind. */
+    public static double sagSensitivity(FederSurface surface, double u, Parameter p) {
+        double l = surface.l(u);
+        return sagSensitivity(surface, u, l, surface.f(u, l), p);
+    }
+
+    private static double sagSensitivity(FederSurface surface, double u, double l,
+                                         double f, Parameter p) {
         if (p instanceof Curvature)
             return u / (l * (1.0 + l));
         if (p instanceof Conic)

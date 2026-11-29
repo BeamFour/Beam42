@@ -4,10 +4,11 @@
 package org.redukti.feder.optim;
 
 import java.util.List;
+import org.redukti.feder.FederSystem;
 
 /** Image-plane goals. Lengths use optical system units and MTF is a fraction. */
 public sealed interface FederGoal permits FederGoal.SpotRms, FederGoal.RayAberration,
-        FederGoal.GeometricMtf {
+        FederGoal.GeometricMtf, FederGoal.EdgeGap {
     double target();
     double weight();
 
@@ -52,6 +53,30 @@ public sealed interface FederGoal permits FederGoal.SpotRms, FederGoal.RayAberra
                     || !Double.isFinite(2 * Math.PI * frequency) || target < 0.0 || target > 1.0)
                 throw new IllegalArgumentException("invalid geometric MTF goal");
             validateGoal(target, weight);
+        }
+    }
+
+    /** Anchors a gap between optical surfaces at a fixed radial height. */
+    record EdgeGap(int surface, double height, double target, double weight) implements FederGoal {
+        public EdgeGap {
+            if (surface < 1 || !(height > 0.0) || !Double.isFinite(height * height)
+                    || !(target > 0.0))
+                throw new IllegalArgumentException("invalid edge gap anchor");
+            validateGoal(target, weight);
+        }
+
+        /** Captures the starting gap and converts the caller's weight to fractional weighting. */
+        public static EdgeGap anchored(FederSystem system, int surface, double height, double weight) {
+            if (surface < 1 || surface >= system.surfaces.length - 2)
+                throw new IllegalArgumentException("edge gap must lie between optical surfaces");
+            double gap = gapAt(system, surface, height);
+            return new EdgeGap(surface, height, gap, weight / (gap * gap));
+        }
+
+        static double gapAt(FederSystem system, int surface, double height) {
+            double u = height * height;
+            return system.surfaces[surface].t + system.surfaces[surface + 1].sag(u)
+                    - system.surfaces[surface].sag(u);
         }
     }
 

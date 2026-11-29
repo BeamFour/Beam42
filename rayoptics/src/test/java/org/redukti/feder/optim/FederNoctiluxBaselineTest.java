@@ -325,6 +325,56 @@ class FederNoctiluxBaselineTest {
         return result;
     }
 
+    @Test
+    void edgeGapAnchorsMatchNoctiluxGeometryAndFiniteDifferences() throws Exception {
+        var baseline = baseline();
+        var model = baseline.model();
+        double wavelength = model.seq_model.central_wavelength();
+        var system = FederSystem.fromModel(model, wavelength, START, baseline.coefficients());
+        var path = model.seq_model.path(wavelength, null, null, 1);
+        var goals = new ArrayList<FederGoal>();
+        var variables = new ArrayList<>(trialVariables());
+        // The two end surfaces each affect one internal gap. Include two extra
+        // parameter kinds here to exercise their derivatives independently.
+        variables.add(new FederVariable(new FederPerturbation.Conic(1), 0.1));
+        variables.add(new FederVariable(new FederPerturbation.Separation(10), 0.1));
+        for (int surface : new int[]{1, 10}) {
+            var prescriptionSurfaces = baseline.prescription()._surfaces;
+            double height = 0.5 * Math.min(
+                    prescriptionSurfaces[surface - 1].get_diameter_by_scenario(0),
+                    prescriptionSurfaces[surface].get_diameter_by_scenario(0));
+            double expected = prescriptionSurfaces[surface - 1].get_thickness_by_scenario(0)
+                    + path.get(surface + 1).ifc.profile.sag(0.0, height)
+                    - path.get(surface).ifc.profile.sag(0.0, height);
+            var goal = FederGoal.EdgeGap.anchored(system, surface, height, 1.0);
+            assertEquals(expected, goal.target(), 1e-12);
+            assertEquals(1.0 / (expected * expected), goal.weight(), 1e-12);
+            System.out.printf(Locale.ROOT, "edge gap after %d height=%.8f target=%.8f weight=%.8f%n",
+                    surface, height, goal.target(), goal.weight());
+            goals.add(goal);
+        }
+        var grid = baseline.analysis().spot_results.get(0).trace_results.stream()
+                .filter(candidate -> candidate.wvl == wavelength).findFirst().orElseThrow();
+        var launches = grid.grid.stream().filter(item -> item.valid)
+                .map(item -> RayLaunch.fromRayOptics(item.ray_pkg, START)).toList();
+        var samples = new ArrayList<FederGoal.SpotSample>();
+        int ray = 0;
+        for (var item : grid.grid)
+            if (item.valid)
+                samples.add(new FederGoal.SpotSample(ray++, item.weight));
+        for (int i = 0; i < 4; i++)
+            goals.add(new FederGoal.GeometricMtf(samples,
+                    i % 2 == 0 ? FederGoal.Axis.Z : FederGoal.Axis.Y,
+                    i < 2 ? 10 : 20, MTF_TARGETS[i][0] / 100.0, 1.0));
+        var optimizer = new FederOptimizer(system, launches, variables, goals);
+        var zero = optimizer.evaluate(optimizer.initialCoordinates()).residuals();
+        assertEquals(0.0, zero[0]);
+        assertEquals(0.0, zero[1]);
+        double[] point = {0.4, -0.2, -0.3, 2.2, 0.2, 0.3};
+        double error = checkJacobian(optimizer, point, 1e-7, 2e-6);
+        System.out.printf(Locale.ROOT, "edge/MTF mixed Jacobian max error=%g%n", error);
+    }
+
     private static List<FederVariable> trialVariables() {
         return List.of(
                 new FederVariable(new FederPerturbation.Curvature(1), 1e-3),

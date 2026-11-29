@@ -1482,6 +1482,31 @@ This is an MTF-only solve after the spot warm start. Spot RMS,
 first-order anchors and edge gaps are outside its merit. The replay
 retains the original aiming and aperture mask.
 
+### Step 3 follow-up: edge-gap residuals
+
+`FederGoal.EdgeGap.anchored` captures the positive initial gap at a fixed
+radial height. It evaluates `g = t + sag_next - sag_this` and uses the
+existing optimizer's fractional residual, `sqrt(w) * (g/g_initial - 1)`.
+The Jacobian differentiates sag at fixed height on both surfaces and
+adds the derivative of the axial separation. An undefined sag rejects
+the trial through the Feder optimizer's existing penalty path.
+
+The four-variable Noctilux setup affects two internal gaps. The anchor
+heights use the smaller of the adjacent prescription semi-diameters.
+
+| Gap after Feder surface | Height, mm | Starting gap, mm | Effective weight for unit input weight |
+| --- | ---: | ---: | ---: |
+| 1 | 26.600 | 2.01733288 | 0.24572247 |
+| 10 | 16.170 | 1.52059480 | 0.43248694 |
+
+The initial gaps agree with the RayOptics profile geometry within
+`1e-12 mm`. Both residuals are zero initially. Central differences at
+a perturbed point check a combined edge-gap and MTF Jacobian, including
+curvature, conic, asphere and separation columns. The maximum absolute
+error across that matrix was `1.72e-6` per solver coordinate.
+The edge residual is a soft anchor. First-order and polychromatic goals
+are still required for the full trial solve.
+
 ## Stages 1-4 review
 
 **Recorded** 2026-11-29 01:57 UTC (Europe/London)

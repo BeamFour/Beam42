@@ -567,6 +567,29 @@ The projected intercept motion in `da/dp` cancels the corresponding term
 in `dSigma/dp`. The correction derivative is
 `dC/dp = (y*dy/dp + z*dz/dp - a*da/dp)/sqrt(R^2 - q)`.
 
+### Reference-wavelength contrast centering
+
+**Beam43 merit-function extension using the paired OPD above.** Feder's ray
+equations supply each raw paired OPD `D[b,i]` in waves. For each field, spatial
+frequency and shear orientation, compute the mean from the reference band
+`ref` using only its pupil quadrature weights `q_i`. Recompute this mean at
+each trial and subtract it from every band in the block before applying the
+merit weight `w[b,i]`.
+
+```
+mu = sum_i(q_i * D[ref,i]) / sum_i(q_i)
+r[b,i] = sqrt(w[b,i]) * (D[b,i] - mu)
+dmu/dp = sum_i(q_i * dD[ref,i]/dp) / sum_i(q_i)
+dr[b,i]/dp = sqrt(w[b,i]) * (dD[b,i]/dp - dmu/dp)
+```
+
+The quadrature and merit weights are fixed during the solve. The reference
+samples determine the offset even when their spectral merit weight is zero.
+The common subtraction preserves differences between wavelengths. Contrast
+balance consumes the centered, weighted rows and their derivatives.
+`FederOptimizer.contrastOffsets` applies the same weighted mean to the raw
+OPDs and to each analytic Jacobian column.
+
 ## Limits of the published formulas
 
 ### Note on two different `K`s

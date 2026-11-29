@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
+import java.util.function.ToDoubleFunction;
 
 /**
  * Least squares with fixed launches and analytic Feder derivatives.
@@ -29,6 +30,8 @@ public final class FederOptimizer {
     private final List<FederVariable> variables;
     private final List<FederGoal> goals;
     private final List<FederRadialClearance> clearances;
+    private final List<ContrastCentering> contrastCentering;
+    private final int[] centeringByRow;
 
     public FederOptimizer(FederSystem system, List<RayLaunch> launches,
                           List<FederVariable> variables, List<FederGoal> goals) {
@@ -53,6 +56,23 @@ public final class FederOptimizer {
     /** Rejects trial geometries that fail any of the specified radial clearances. */
     public FederOptimizer(List<Wavelength> wavelengths, List<FederVariable> variables,
                           List<FederGoal> goals, List<FederRadialClearance> clearances) {
+        this(wavelengths, variables, goals, clearances, List.of());
+    }
+
+    /**
+     * One field, frequency and orientation. Reference pairs use pupil quadrature weights.
+     * Their mean is subtracted from all the listed goal rows, across wavelengths.
+     */
+    public record ContrastCentering(List<FederGoal.ContrastPair> referencePairs, List<Integer> rows) {
+        public ContrastCentering {
+            referencePairs = List.copyOf(referencePairs);
+            rows = List.copyOf(rows);
+        }
+    }
+
+    public FederOptimizer(List<Wavelength> wavelengths, List<FederVariable> variables,
+                          List<FederGoal> goals, List<FederRadialClearance> clearances,
+                          List<ContrastCentering> contrastCentering) {
         this.wavelengths = wavelengths.stream()
                 .map(w -> new Wavelength(copySystem(w.system()), w.launches())).toList();
         rayCount = this.wavelengths.stream().mapToInt(w -> w.launches().size()).sum();
@@ -60,6 +80,9 @@ public final class FederOptimizer {
         this.goals = List.copyOf(goals);
         contrast = this.goals.stream().anyMatch(FederGoal.ContrastPair.class::isInstance);
         this.clearances = List.copyOf(clearances);
+        this.contrastCentering = List.copyOf(contrastCentering);
+        centeringByRow = new int[this.goals.size()];
+        Arrays.fill(centeringByRow, -1);
         if (this.wavelengths.isEmpty() || variables.isEmpty() || goals.size() < variables.size())
             throw new IllegalArgumentException("provide launches and at least as many goals as variables");
         var baseline = this.wavelengths.get(0).system().surfaces;
@@ -104,14 +127,33 @@ public final class FederOptimizer {
                 checkContrastRows(balance.sagittal(), row);
                 checkContrastRows(balance.tangential(), row);
             } else if (goal instanceof FederGoal.ContrastPair pair) {
-                if (pair.band() >= this.wavelengths.size()
-                        || Math.max(pair.reference(), pair.partner()) >= this.wavelengths.get(pair.band()).launches().size())
-                    throw new IllegalArgumentException("contrast pair is outside its wavelength block");
+                checkContrastPair(pair);
             } else if (goal instanceof FederGoal.RayAberration aberration) {
                 checkRay(aberration.ray());
                 checkRay(aberration.referenceRay());
             }
         }
+        for (int group = 0; group < this.contrastCentering.size(); group++) {
+            var centering = this.contrastCentering.get(group);
+            for (var pair : centering.referencePairs()) {
+                checkContrastPair(pair);
+                if (pair.band() != 0)
+                    throw new IllegalArgumentException("centering samples must use the reference wavelength");
+            }
+            for (int row : centering.rows()) {
+                if (row < 0 || row >= this.goals.size()
+                        || !(this.goals.get(row) instanceof FederGoal.ContrastPair)
+                        || centeringByRow[row] >= 0)
+                    throw new IllegalArgumentException("centering requires distinct contrast pair rows");
+                centeringByRow[row] = group;
+            }
+        }
+    }
+
+    private void checkContrastPair(FederGoal.ContrastPair pair) {
+        if (pair.band() >= wavelengths.size()
+                || Math.max(pair.reference(), pair.partner()) >= wavelengths.get(pair.band()).launches().size())
+            throw new IllegalArgumentException("contrast pair is outside its wavelength block");
     }
 
     private void checkContrastRows(List<Integer> rows, int balanceRow) {
@@ -310,6 +352,7 @@ public final class FederOptimizer {
 
     private double[] residuals(FederSystem system, Intercepts rays, List<TraceBlock> blocks) {
         double[] residuals = new double[goals.size()];
+        double[] offsets = contrastOffsets(pair -> pairValue(blocks, pair));
         for (int i = 0; i < goals.size(); i++) {
             FederGoal goal = goals.get(i);
             double value;
@@ -318,9 +361,9 @@ public final class FederOptimizer {
             } else if (goal instanceof FederGoal.GeometricMtf mtf) {
                 value = mtf(rays, mtf, null);
             } else if (goal instanceof FederGoal.ContrastPair pair) {
-                var block = blocks.get(pair.band());
-                value = (contrastPath(block, pair, pair.partner())
-                        - contrastPath(block, pair, pair.reference())) / pair.wavelength();
+                value = pairValue(blocks, pair);
+                if (centeringByRow[i] >= 0)
+                    value -= offsets[centeringByRow[i]];
             } else if (goal instanceof FederGoal.ContrastBalance balance) {
                 value = dotRows(balance.sagittal(), residuals, residuals, 0)
                         - dotRows(balance.tangential(), residuals, residuals, 0);
@@ -371,6 +414,8 @@ public final class FederOptimizer {
             FederVariable variable = variables.get(j);
             for (int i = 0; i < rayCount; i++)
                 derivatives[i] = cumulative[i].derivative(variable.parameter());
+            double[] offsets = contrastOffsets(pair ->
+                    pairDerivative(trial.blocks(), pair, variable.parameter(), derivatives));
             for (int i = 0; i < goals.size(); i++) {
                 FederGoal goal = goals.get(i);
                 double derivative;
@@ -383,11 +428,9 @@ public final class FederOptimizer {
                         derivative += mtfSensitivities[i][k]
                                 * derivatives[mtf.samples().get(k).ray()][axis];
                 } else if (goal instanceof FederGoal.ContrastPair pair) {
-                    var block = trial.blocks().get(pair.band());
-                    derivative = (contrastDerivative(block, pair, pair.partner(), variable.parameter(),
-                            derivatives[block.offset() + pair.partner()])
-                            - contrastDerivative(block, pair, pair.reference(), variable.parameter(),
-                            derivatives[block.offset() + pair.reference()])) / pair.wavelength();
+                    derivative = pairDerivative(trial.blocks(), pair, variable.parameter(), derivatives);
+                    if (centeringByRow[i] >= 0)
+                        derivative -= offsets[centeringByRow[i]];
                 } else if (goal instanceof FederGoal.ContrastBalance balance) {
                     int column = j * stride;
                     // The referenced rows already include their weights and the variable scale.
@@ -421,6 +464,37 @@ public final class FederOptimizer {
                 jacobian[i + j * stride] = scaled;
             }
         }
+    }
+
+    // Beam43 contrast centering projects out the reference band's pupil-weighted
+    // mean. The same linear operation on raw OPD derivatives gives the offset Jacobian.
+    private double[] contrastOffsets(ToDoubleFunction<FederGoal.ContrastPair> evaluate) {
+        double[] offsets = new double[contrastCentering.size()];
+        for (int i = 0; i < offsets.length; i++) {
+            double sum = 0.0;
+            double weight = 0.0;
+            for (var pair : contrastCentering.get(i).referencePairs()) {
+                sum += pair.weight() * evaluate.applyAsDouble(pair);
+                weight += pair.weight();
+            }
+            offsets[i] = weight > 0.0 ? sum / weight : 0.0;
+        }
+        return offsets;
+    }
+
+    private static double pairValue(List<TraceBlock> blocks, FederGoal.ContrastPair pair) {
+        var block = blocks.get(pair.band());
+        return (contrastPath(block, pair, pair.partner())
+                - contrastPath(block, pair, pair.reference())) / pair.wavelength();
+    }
+
+    private static double pairDerivative(List<TraceBlock> blocks, FederGoal.ContrastPair pair,
+                                         FederPerturbation.Parameter parameter, double[][] derivatives) {
+        var block = blocks.get(pair.band());
+        return (contrastDerivative(block, pair, pair.partner(), parameter,
+                derivatives[block.offset() + pair.partner()])
+                - contrastDerivative(block, pair, pair.reference(), parameter,
+                derivatives[block.offset() + pair.reference()])) / pair.wavelength();
     }
 
     private static double dotRows(List<Integer> rows, double[] left, double[] right, int offset) {

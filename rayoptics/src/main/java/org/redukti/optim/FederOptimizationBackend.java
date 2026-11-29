@@ -91,11 +91,10 @@ public final class FederOptimizationBackend {
         if ((contrast ? !problem.mtfTargets().isEmpty() : problem.mtfTargets().isEmpty()) || config.spotRmsGoals != null
                 || config.spotMaxRadiusGoals != null || config.addSpotDeviationGoals
                 || config.addRayAberrationGoals
-                || (contrast && config.centerContrastResiduals)
                 || config.paraxialGoals.stream().anyMatch(goal ->
                         goal.paraxId() != ParaxHelper.Effective_focal_length && goal.paraxId() != ParaxHelper.Fno)
                 || !problem.additionalVariables().isEmpty() || !problem.additionalGoalFactories().isEmpty())
-            throw new IllegalArgumentException("Feder requires geometric MTF or uncentred contrast goals, with optional EFL, f-number and geometry penalties");
+            throw new IllegalArgumentException("Feder requires geometric MTF or contrast goals, with optional EFL, f-number and geometry penalties");
         if (config.scenario != 0 || (!contrast && prescription._configurations != null))
             throw new IllegalArgumentException("Feder requires configuration 0 and a single-configuration prescription for MTF");
         if (!config.solverTolerances.equals(SolverTolerances.DEFAULTS))
@@ -157,7 +156,7 @@ public final class FederOptimizationBackend {
                         mtf.sagittal() ? FederGoal.Axis.Z : FederGoal.Axis.Y,
                         mtf.frequency(), mtf.target(), mtf.weight()));
         }
-        return finish(problem, variables, model, bands, goals, spots);
+        return finish(problem, variables, model, bands, goals, spots, List.of());
     }
 
     private record BalanceRows(List<Integer> sagittal, List<Integer> tangential) {
@@ -174,8 +173,17 @@ public final class FederOptimizationBackend {
         for (double wavelength : wavelengths)
             launches.add(new ArrayList<>());
         var goals = new ArrayList<FederGoal>();
+        var centering = new ArrayList<FederOptimizer.ContrastCentering>();
         var fields = Arrays.asList(model.optical_spec.fov.fields);
         for (var curve : config.contrastGoals) {
+            var center = new CenteringRows[fields.size()][2];
+            if (config.centerContrastResiduals)
+                for (int field = 0; field < fields.size(); field++) {
+                    if (curve.sagittalWeights[field] > 0.0)
+                        center[field][0] = new CenteringRows();
+                    if (curve.tangentialWeights[field] > 0.0)
+                        center[field][1] = new CenteringRows();
+                }
             var balance = new BalanceRows[fields.size()];
             if (config.contrastBalanceFields != null && config.contrastBalanceWeight > 0.0)
                 for (int field = 0; field < balance.length; field++)
@@ -193,7 +201,10 @@ public final class FederOptimizationBackend {
                 double weight = prescription._wts[spectralIndex] * rays.weight();
                 double sagittal = weight * curve.sagittalWeights[fieldIndex];
                 double tangential = weight * curve.tangentialWeights[fieldIndex];
-                if (sagittal == 0.0 && tangential == 0.0)
+                var centerField = center[fieldIndex];
+                boolean referenceSamples = band == 0 && rays.weight() > 0.0;
+                if (sagittal == 0.0 && tangential == 0.0
+                        && !(referenceSamples && (centerField[0] != null || centerField[1] != null)))
                     return null;
                 if (rays.reference() == null || rays.sagittal() == null || rays.tangential() == null)
                     throw new IllegalArgumentException("failed baseline contrast ray at field " + field.y
@@ -204,19 +215,35 @@ public final class FederOptimizationBackend {
                 var sphere = field.ref_sphere;
                 for (int axis = 0; axis < 2; axis++) {
                     double goalWeight = axis == 0 ? sagittal : tangential;
-                    if (goalWeight == 0.0) continue;
+                    var centerRows = centerField[axis];
+                    boolean centerSample = referenceSamples && centerRows != null;
+                    if (goalWeight == 0.0 && !centerSample) continue;
                     int partner = raysInBand.size();
                     raysInBand.add(RayLaunch.fromRayOptics(
                             axis == 0 ? rays.sagittal() : rays.tangential(), LAUNCH_DISTANCE));
-                    var rows = balance[fieldIndex];
-                    if (rows != null)
-                        (axis == 0 ? rows.sagittal() : rows.tangential()).add(goals.size());
-                    goals.add(new FederGoal.ContrastPair(band, reference, partner,
-                            sphere.image_pt.y, sphere.image_pt.x, sphere.ref_sphere_radius,
-                            model.nm_to_sys_units(wavelength), goalWeight));
+                    double lambda = model.nm_to_sys_units(wavelength);
+                    // Centering uses pupil weights even if the reference band has zero merit weight.
+                    if (centerSample)
+                        centerRows.samples().add(new FederGoal.ContrastPair(band, reference, partner,
+                                sphere.image_pt.y, sphere.image_pt.x, sphere.ref_sphere_radius,
+                                lambda, rays.weight()));
+                    if (goalWeight != 0.0) {
+                        var rows = balance[fieldIndex];
+                        if (rows != null)
+                            (axis == 0 ? rows.sagittal() : rows.tangential()).add(goals.size());
+                        if (centerRows != null)
+                            centerRows.rows().add(goals.size());
+                        goals.add(new FederGoal.ContrastPair(band, reference, partner,
+                                sphere.image_pt.y, sphere.image_pt.x, sphere.ref_sphere_radius,
+                                lambda, goalWeight));
+                    }
                 }
                 return null;
             });
+            for (var orientations : center)
+                for (var rows : orientations)
+                    if (rows != null && !rows.rows().isEmpty())
+                        centering.add(new FederOptimizer.ContrastCentering(rows.samples(), rows.rows()));
             for (var rows : balance)
                 if (rows != null && (!rows.sagittal().isEmpty() || !rows.tangential().isEmpty()))
                     goals.add(new FederGoal.ContrastBalance(
@@ -246,12 +273,17 @@ public final class FederOptimizationBackend {
             }
         }
         addGeometryGoals(problem, variables, bands.get(0).system(), goals);
-        return finish(problem, variables, model, bands, goals, null);
+        return finish(problem, variables, model, bands, goals, null, centering);
+    }
+
+    private record CenteringRows(List<FederGoal.ContrastPair> samples, List<Integer> rows) {
+        CenteringRows() { this(new ArrayList<>(), new ArrayList<>()); }
     }
 
     private static Setup finish(OptimizationProblem problem, List<FederVariable> variables,
                                 OpticalModel model, List<FederOptimizer.Wavelength> bands,
-                                List<FederGoal> goals, SpotAnalysisResult spots) {
+                                List<FederGoal> goals, SpotAnalysisResult spots,
+                                List<FederOptimizer.ContrastCentering> centering) {
         var efl = problem.effectiveFocalLength();
         if (efl.weight() > 0.0)
             goals.add(new FederGoal.EffectiveFocalLength(efl.target(), efl.weight()));
@@ -264,7 +296,7 @@ public final class FederOptimizationBackend {
             goals.add(new FederGoal.FNumber(stop, Math.abs(parax.ax_ray.get(stop).ht),
                     fNumber.target(), fNumber.weight()));
         }
-        return new Setup(new FederOptimizer(bands, variables, goals), goals, spots,
+        return new Setup(new FederOptimizer(bands, variables, goals, List.of(), centering), goals, spots,
                 ParaxHelper.asArray(parax.fod), problem);
     }
 

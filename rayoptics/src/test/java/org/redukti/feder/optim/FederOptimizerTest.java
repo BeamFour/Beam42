@@ -103,6 +103,33 @@ class FederOptimizerTest {
     }
 
     @Test
+    void contrastCenteringUsesTheReferenceMeanEvenWithoutReferenceMeritRows() {
+        var system = lens();
+        var bands = List.of(new FederOptimizer.Wavelength(system, RAYS),
+                new FederOptimizer.Wavelength(system, RAYS));
+        var variables = List.of(new FederVariable(new FederPerturbation.Curvature(1), 1e-3));
+        var first = new FederGoal.ContrastPair(0, 0, 1, 2.3, 0, 63, 0.0005876, 1);
+        var second = new FederGoal.ContrastPair(0, 0, 2, 2.3, 0, 63, 0.0005876, 3);
+        var blue = new FederGoal.ContrastPair(1, 0, 1, 2.3, 0, 62, 0.0004861, 4);
+        var x = new double[]{0.2};
+        var raw = new FederOptimizer(bands, variables, List.of(first, second, blue)).residuals(x);
+        var optimizer = new FederOptimizer(bands, variables, List.of(blue,
+                new FederGoal.ContrastBalance(List.of(0), List.of(), 0.25)), List.of(),
+                List.of(new FederOptimizer.ContrastCentering(List.of(first, second), List.of(0))));
+        var centered = optimizer.evaluate(x);
+        double offset = (raw[0] + Math.sqrt(3) * raw[1]) / 4;
+        double expected = raw[2] - 2 * offset;
+        assertEquals(expected, centered.residuals()[0], 1e-12);
+        assertEquals(0.5 * expected * expected, centered.residuals()[1], 1e-12 * expected * expected);
+        double step = 1e-4;
+        var upper = optimizer.residuals(new double[]{x[0] + step});
+        var lower = optimizer.residuals(new double[]{x[0] - step});
+        double difference = (upper[0] - lower[0]) / (2 * step);
+        assertEquals(difference, centered.jacobian()[0], 1e-6);
+        assertEquals(centered.residuals()[0] * centered.jacobian()[0], centered.jacobian()[1], 1e-12);
+    }
+
+    @Test
     void optimizerReducesSpotRmsByVaryingBackFocus() {
         FederSystem initial = lens();
         var goal = new FederGoal.SpotRms(List.of(new FederGoal.SpotSample(0, 1),

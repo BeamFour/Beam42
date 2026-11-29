@@ -1182,3 +1182,17 @@ On this lens the tuned weights and balance together raise sagittal MTF
 in that region. At field 1.0, excluded from the balance goal, the tuned
 Feder solution still gives 0.605 sagittal and 0.257 tangential at
 40 cycles/mm.
+
+### Contrast centering
+
+Both Feder probe runs used the trial's tuned weights and contrast balance.
+The centered run enabled `goal contrast centering yes`. The table reports
+the sum of squares of the contrast-pair rows.
+
+| Centering | Feder initial | RayOptics initial | Feder final | RayOptics reevaluation of Feder result |
+| --- | ---: | ---: | ---: | ---: |
+| Off | 113.602368 | 113.601813 | 5.176989 | 6.033666 |
+| On | 111.003581 | 111.003067 | 5.036970 | 5.510003 |
+
+The initial relative difference between backends was below 5 parts per
+million in both runs.

@@ -8,7 +8,7 @@ reports the weighted sum of squared residuals on those launches. LensTool2
 writes `<specfile>-feder-trial6.txt` and generates its usual RayOptics report.
 RayOptics is the default backend.
 
-Feder also supports uncentred contrast trials, including contrast balance,
+Feder also supports contrast trials, including optional centering and contrast balance,
 in configuration 0. It captures the trial's shears, ray launches,
 quadrature weights, and reference spheres once. The analytic solve holds
 these fixed. Each wavelength's sphere uses the common reference-image

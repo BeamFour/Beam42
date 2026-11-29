@@ -165,34 +165,32 @@ The equations as they will be implemented, each tagged with its paper and number
 code and this section can both be checked against the printed page. Every step in the
 `feder` package carries the same tag at the point of use.
 
-Marked **[transcribed]** where the printed form is legible, **[inferred]** where it is not
-and the form below is reconstructed from the surrounding text and physics. Every inferred
-equation needs checking against the page before it is implemented; they are collected in
-*Items needing the printed page* at the end.
+All equations below are transcribed from the papers. None is reconstructed.
 
 ### Which trace to implement
 
-**1968 §I-C**, not 1951 §B/§C and not 1957 §C. The 1968 paper carries its own complete
-ray-tracing summary, Eqs. (1.6)–(1.24), and it is the better target for four reasons:
+**1968 §I**, not 1951 §B/§C and not 1957 §C. The 1968 paper carries its own complete
+ray-tracing summary, Eqs. (1.1)–(1.30), and it is the right target for five reasons:
 
 1. It covers the conic plus deformation surface directly. The 1951 equations have no conic
    at all and the 1957 recast does not add one, so either would need generalising by us —
    which defeats the point of following a published formulation.
 2. It is the formulation the 1968 derivative equations differentiate. That pairing was the
-   whole reason for implementing Feder's trace rather than differentiating ours, so using a
-   different trace of his would reintroduce the problem in a smaller form.
-3. The conic intersection is closed form, `L0 = D/[B + (B^2 - C*D)^(1/2)]`, with iteration
-   needed only for the deformation. The 1951 treatment iterates for the whole asphere.
-4. §I-C-(2) gives an explicit spherical simplification — `K = 1`, all `A(j) = 0`, after which
-   `C = c1`, Eqs. (1.12)–(1.15) drop out, (1.16) is replaced by the simple normal
-   `(1 - c*x1, -c*y1, -c*z1)` and (1.17) is unnecessary because `xi1 = (B^2 - C*D)^(1/2)`.
-   That is both a fast path for spherical surfaces and a free cross-check: a surface with
-   `K = 1` and zero coefficients must trace identically down both paths.
+   whole reason for implementing Feder's trace rather than differentiating ours.
+3. The conic intersection is closed form, Eq. (1.10); the iteration in (1.12)–(1.21)
+   corrects only for the deformation. The 1951 treatment iterates for the whole asphere.
+4. Its surface normal is a **unit** vector, normalised in Eq. (1.16), so refraction is the
+   plain `nu*Q + g*eps` of Eq. (1.27). The 1951 aspheric case carries unnormalised direction
+   numbers and needs the `O^2` corrections, which disappear here.
+5. §I-(2) gives an explicit spherical simplification — `K = 1`, all `A(j) = 0`, after which
+   `C = c1`, Eqs. (1.12)–(1.15) drop out, (1.16) becomes `(1 - c*x1, -c*y1, -c*z1)`, and
+   (1.17) is unnecessary because `xi1 = (B^2 - C*D)^(1/2)` falls out of the transfer
+   discriminant. That is both a fast path and a free cross-check: a surface with `K = 1` and
+   zero coefficients must trace identically down both paths.
 
 The 1951 and 1957 equations keep their place: 1951 as the derivation the 1968 summary omits
 "to save space", and as the source of the two checks; 1957 as the definition of `H`, the
-merit function and the structure of the derivatives. They are recorded below because the
-derivations are what make the 1968 summary checkable.
+merit function and the structure of the derivatives.
 
 ### Conventions
 
@@ -210,46 +208,126 @@ readability.
 | `c` | surface curvature |
 | `t` | vertex separation from the previous surface (zero in our frame) |
 | `N` | refractive index |
-| `mu` | index ratio across the surface, `mu_1 = N/N_1`: the index *before* over the index *after* |
-| `O^2` | `l^2 + m^2 + n^2` for the aspheric normal, which is not unity |
-| `xi`, `xi'` | cosines of the angles of incidence and refraction |
+| `nu` | index ratio across the surface, `nu_1 = N_0/N_1`, Eq. (1.24). 1951 writes it `mu` |
+| `xi`, `xi'` | cosines of the angles of incidence and refraction, `Q . eps` before and after |
+| `eps` | **unit** surface normal, Eq. (1.16) |
+| `alpha` | `eps x Q`, Eq. (1.28); `alpha' = nu*alpha` is Snell in vector form |
+| `K` | `1 + conic constant`; `K = 1` is a sphere, Eq. (1.2) |
+| `u` | `y^2 + z^2`, the squared aperture radius, Eq. (1.1) |
+| `l` | `(1 - c^2*K*u)^(1/2)`, Eq. (1.2) |
+| `f` | the conic sag, Eq. (1.3) |
+| `A`, `A(j)` | the deformation sum and its coefficients, Eq. (1.4); **`j` starts at 2** |
+| `F` | `2*A' + c/l`, the auxiliary surface slope, Eq. (1.15). Also the surface count — Feder reuses the letter |
+| `G` | `4*A'' + K*c^3/l^3`, Eq. (3.11) |
 | `L` | ray length between the two surfaces |
-| `M` | vector from the surface vertex, perpendicular to the incident ray, terminating on it |
-| `Sigma` | optical path from object to image plane; `Sigma_p` the same for the principal ray |
+| `Sigma` | optical path from object to image plane, Eq. (5.1); `Sigma_P` the same for the chief ray |
 | `Pi` | the local change of optical path produced by perturbing a parameter |
-| `H` | the characteristic function |
+| `H` | the characteristic function, Eq. (6.10) |
+| `T`, `R` | the 4x4 transfer and refraction perturbation matrices, Eq. (6.2) |
+| `C_i` | the cumulative perturbation matrices, Eq. (6.8) |
 
-### Transfer — 1951 §B, Eqs (1)–(6) [transcribed]
-
-```
-e    = t*X - (x*X + y*Y + z*Z)                      (1)
-M1x  = x + e*X - t                                  (2)
-M1^2 = x^2 + y^2 + z^2 - e^2 + t^2 - 2*t*x          (3)
-xi1  = [X^2 - c1*(c1*M1^2 - 2*M1x)]^(1/2)           (4)
-L    = e + (c1*M1^2 - 2*M1x)/(X + xi1)              (5)
-x1   = x + L*X - t,   y1 = y + L*Y,   z1 = z + L*Z  (6)
-```
-
-With `t = 0`, (1), (2), (3) and (6) lose terms; (4) and (5) stand as printed.
-
-### Refraction — 1951 §C, Eqs (7)–(9) [transcribed]
+### The surface — 1968 Eqs. (1.1)–(1.5)
 
 ```
-xi1' = [1 - mu1^2*(1 - xi1^2)]^(1/2)                (7)
-g1   = xi1' - mu1*xi1                               (8)
-X1   = mu1*X - g1*c1*x1 + g1                        (9)
-Y1   = mu1*Y - g1*c1*y1                             (9)
-Z1   = mu1*Z - g1*c1*z1                             (9)
+u = y^2 + z^2                                       (1.1)
+l = (1 - c^2*K*u)^(1/2)                             (1.2)
+f = (1 - l)/(c*K) = c*u/(1 + l)                     (1.3)
+A = sum_{j=2..n} A(j)*u^j                           (1.4)
+x = f + A                                           (1.5)
 ```
 
-Eq. (9) is `mu*D + g*n`, with `n = (1 - c*x1, -c*y1, -c*z1)` the surface normal direction
-numbers. The aspheric case below is the same equation with different direction numbers,
-which is worth preserving in the implementation as one routine.
+The two forms of (1.3) are identical; the right-hand one is the one to compute, since the
+left has `c*K` in the denominator and fails as either approaches zero.
+
+**The deformation series starts at `j = 2`**, so its first term is `A(2)*u^2 = A(2)*r^4`.
+There is no `u^1` term in the 1968 form — see *The deformation series* below, which has
+consequences for which of our prescriptions are in scope.
+
+### Transfer — 1968 Eqs. (1.6)–(1.11)
+
+```
+zeta0 = x0 - t0                                                   (1.6)
+B     = X0 - c1*(K1*zeta0*X0 + y0*Y0 + z0*Z0)                     (1.7)
+C     = c1*(K1*X0^2 + Y0^2 + Z0^2)                                (1.8)
+D     = c1*(K1*zeta0^2 + y0^2 + z0^2) - 2*zeta0                   (1.9)
+L0    = D/[B + (B^2 - C*D)^(1/2)]                                 (1.10)
+x1 = zeta0 + L0*X0,  y1 = y0 + L0*Y0,  z1 = z0 + L0*Z0            (1.11)
+```
+
+This lands the ray on the **conic**, in closed form. `zeta0` is where the per-surface frame
+decision bites: with `t0 = 0`, `zeta0 = x0`.
+
+### Deformation correction — 1968 Eqs. (1.12)–(1.21)
+
+```
+u1  = y1^2 + z1^2                                                 (1.12)
+l1  = (1 - c1^2*K1*u1)^(1/2)                                      (1.13)
+A1' = sum_{j=2..n} j*A1(j)*u1^(j-1)                               (1.14)
+F1  = 2*A1' + c1/l1                                               (1.15)
+
+eps1x = (1 + F1^2*u1)^(-1/2)                                      (1.16)
+eps1y = -F1*eps1x*y1
+eps1z = -F1*eps1x*z1
+
+xi1 = X0*eps1x + Y0*eps1y + Z0*eps1z                              (1.17)
+
+f1  = c1*u1/(1 + l1)                                              (1.18)
+A1  = sum_{j=2..n} A1(j)*u1^j                                     (1.19)
+x1* = f1 + A1                                                     (1.20)
+dL  = (x1* - x1)*eps1x/xi1                                        (1.21)
+```
+
+Then replace `L0` by `L0 + dL` and repeat (1.11)–(1.21) to tolerance. Eq. (1.16) normalises,
+so `eps` is a unit normal throughout.
+
+### Refraction — 1968 Eqs. (1.22)–(1.30)
+
+Spherical specialisation first: for `K1 = 1` and every `A1(j) = 0`, `C = c1` in (1.8) and
+
+```
+eps1x = 1 - c1*x1,  eps1y = -c1*y1,  eps1z = -c1*z1               (1.22)
+xi1   = (B^2 - C*D)^(1/2)                                         (1.23)
+```
+
+with (1.12)–(1.15) and (1.17) not needed at all. `eps` is still a unit vector, since the
+sphere equation `c*T^2 = 2*x` makes `|eps|^2 = 1 - 2*c*x1 + c^2*T^2 = 1`.
+
+Then, for both cases:
+
+```
+nu1  = N0/N1                                                      (1.24)
+xi1' = [1 - nu1^2*(1 - xi1^2)]^(1/2)                              (1.25)
+g1   = xi1' - nu1*xi1                                             (1.26)
+X1 = nu1*X0 + g1*eps1x
+Y1 = nu1*Y0 + g1*eps1y                                            (1.27)
+Z1 = nu1*Z0 + g1*eps1z
+```
+
+Eqs. (1.28)–(1.30) define `alpha = eps x Q` and record that `alpha' = nu*alpha` — Snell's law
+in vector form — with the orthogonality relations. `alpha` is not needed to trace, but the
+perturbation matrices are written in terms of it, so it is computed alongside, Eq. (6.4):
+
+```
+alpha1x = eps1y*Z0 - eps1z*Y0
+alpha1y = eps1z*X0 - eps1x*Z0
+alpha1z = eps1x*Y0 - eps1y*X0
+```
 
 A locating plane — the entrance pupil, a focal plane — is an ordinary surface with `c = 0`
-and `mu = 1`.
+and `nu = 1`.
 
-### Checks — 1951 Eqs (10)–(11) [transcribed]
+### Useful identities — 1968 Eqs. (2.6)–(2.8)
+
+```
+l^2 + c^2*K*u = 1,    c*K*f + l = 1,    c*K*f^2 - 2*f + c*u = 0   (2.6)
+df = (c/(2*l))*du + (u/[l*(1 + l)])*dc + (c*f^2/(2*l))*dK         (2.7)
+dA = sum j*A(j)*u^(j-1)*du + sum u^j*dA(j)                        (2.8)
+```
+
+(2.7) is where every sag derivative comes from, and it is why the `dPi` expressions in
+(6.13) take the form they do.
+
+### Checks — 1951 Eqs (10)–(11)
 
 ```
 c1*(x1^2 + y1^2 + z1^2) - 2*x1 = 0                  (10)
@@ -265,37 +343,31 @@ most 2 everywhere, and `U` the largest surface separation, no number in the comp
 exceeds `max{(R + U)^2, 4, c_max}`. Useful as a sanity check on units rather than as a
 constraint we need.
 
-### Surface forms
+### The deformation series
 
-Spherical and even-deformation, 1951 §E Eq. (12) [transcribed]:
-
-```
-x = [1 - (1 - c^2*s^2)^(1/2)]/c + [A2*s^2 + A4*s^4 + ...] = f   (12)
-```
-
-with the first term always evaluated in the equivalent form
+Feder's deformation sum runs from `j = 2`, so `A(j)` multiplies `u^j = r^(2j)` and the first
+term is `r^4`. `EvenPolynomial` stores `coefs[i]` against `r^(2(i+1))`, so
 
 ```
-c*s^2 / [1 + (1 - c^2*s^2)^(1/2)]
+A(j) = coefs[j-1],   j = 2 .. n        A(2) -> coefs[1] -> r^4
 ```
 
-which the paper requires because the printed form becomes indeterminate as `c` approaches
-zero. Note the deformation series starts at `A2*s^2`, which is `coefs[0]` of
-`EvenPolynomial`.
+and **`coefs[0]`, the `r^2` term, has no counterpart in the 1968 form.**
 
-The conic term is not in the 1951 form at all: that paper represents a conic through the
-deformation series. It arrives in 1968 Eqs. (1.1)–(1.3). The combined form our prescriptions
-need is
+That matters for scope. The importer offsets `Even` aspheres by one, so `coefs[0]` is zero
+for them and the 1968 form covers them exactly — which is the case for both the primary test
+case and the Otus. `EvenA2` prescriptions do populate `coefs[0]`, and the repository has
+real ones: the Canon EF 50mm f/1.0L family. Those are **out of scope** for the published
+form.
 
-```
-u = y^2 + z^2                                       (1.1)
-l = (1 - c^2*K*u)^(1/2)                             (1.2)
-x = c*u/(1 + l) + sum_j A(j)*u^j                    (1.4)-(1.5)
-```
+Extending the series to `j = 1` is a one-line change and the derivative expressions carry
+over unaltered, since every one of them is generic in `u^j` — (1.14), (1.19), (2.8), (6.13)
+and Table II all read the same with the lower limit changed. But it is a departure from the
+printed form, so it is to be flagged where it occurs, and left until an `EvenA2` lens is
+actually needed.
 
-1968 Eq. (1.3) also gives the identity `c*u/(1 + l) = (1 - l)/(c*K)`. The left form is the one
-to use, for the same reason as the 1951 rationalisation: it stays finite as `c` approaches
-zero, while the right has `c*K` in the denominator.
+The 1951 paper does have a `u^1` term: its series is `A2*s^2 + A4*s^4 + ...`, starting at
+`s^2`. So the two Feder papers differ here, and 1951's `A2` is `coefs[0]`, not `A(2)`.
 
 #### The conic constant convention
 
@@ -312,82 +384,41 @@ zero, while the right has `c*K` in the denominator.
 Modern practice, our prescriptions and `EvenPolynomial.cc` all state the conic constant, so
 the conversion is `K = cc + 1`, applied **once at construction** and nowhere else. The
 `feder` package holds `K` internally so that the equations read as printed; the boundary
-converts. The archived `jfotoptix` `Asphere` did the same thing, taking `K` in its
-constructor and passing `k - 1` to its base.
+converts. The archived `jfotoptix` `Asphere` did the same, taking `K` in its constructor and
+passing `k - 1` to its base.
 
 Where the prescription supplies it: `[aspherical data]` row column 2 is the conic constant
 (`AsphericalData.get_cc()` returns `data(1)`), so the Nikkor's `0` is a sphere, `K = 1`.
 
-**The 1951 equations are the `K = 1` case.** Eqs. (12)–(15) as printed have no `K`, so taking
-them literally would make conics unrepresentable. They must be implemented in their
-`K`-generalised form, which is the single substitution `l = (1 - c^2*K*u)^(1/2)` — the
-derivation of (13)–(15) uses only `K*c^2*u = 1 - l^2` and so carries over unchanged. This is
-a departure from the printed 1951 form and is to be noted at the point of use, as the
-traceability rule requires.
+### Superseded: the 1951 surface and aspheric treatment
 
-One further mapping detail, since it is easy to get wrong in the other direction: for an
-`Even` asphere the importer offsets the coefficients by one, so the file's first coefficient
-lands in `coefs[1]`, the `r^4` term, leaving `coefs[0]` zero; for `EvenA2` it does not.
-Either way `A(j) = coefs[j-1]`, with `A(1)` the `u^1` term, but the file column is not the
-array index.
-
-### Aspheric intersection — 1951 §E [transcribed, with gaps]
-
-Iterative. One step, from a point `(x0, y0, z0)` on the ray:
-
-1. Intersect the ray with a nearby sphere of curvature `c` by Eqs. (1)–(6). The paper notes
-   this sphere need not be the osculating sphere, and that an asphere can be imagined whose
-   osculating sphere the ray never meets.
-2. Compute `xbar0 = f(y0, z0)` by Eq. (12). The point `(xbar0, y0, z0)` lies on the asphere
-   but not on the ray.
-3. Normal direction numbers, after multiplying through by `(1 - c^2*s^2)^(1/2)`:
+Recorded because it is the derivation the 1968 summary omits, not because it is to be
+implemented. The 1951 surface, Eq. (12), is a sphere plus deformation with no conic:
 
 ```
-l = (1 - c^2*s^2)^(1/2)                                       (13)  [transcribed]
-m = -y*[c + l*(2*A2 + 4*A4*s^2 + ...)]                        (14)  [transcribed]
-n = -z*[c + l*(2*A2 + 4*A4*s^2 + ...)]                        (15)  [transcribed]
+x = [1 - (1 - c^2*s^2)^(1/2)]/c + [A2*s^2 + A4*s^4 + ...] = f    (12)
 ```
 
-before scaling, the normal is proportional to `(1, -df/dy, -df/dz)` with
-`-df/dy = -y*{c*(1 - c^2*s^2)^(-1/2) + 2*A2 + 4*A4*s^2 + ...}` and likewise in `z`; (13)–(15)
-are that normal multiplied through by `(1 - c^2*s^2)^(1/2)`, which removes the negative
-power.
+the first term to be evaluated as `c*s^2/[1 + (1 - c^2*s^2)^(1/2)]`, which is the same
+rationalisation 1968 Eq. (1.3) applies to the conic.
 
-4. Intersect the ray with the tangent plane at that point:
-
-```
-l0*(x - xbar0) + m0*(y - y0) + n0*(z - z0) = 0           [transcribed, unnumbered]
-(x - x0)/X = (y - y0)/Y = (z - z0)/Z                     [transcribed, unnumbered]
-
-x1 = G0*X + x0,  y1 = G0*Y + y0,  z1 = G0*Z + z0
-G0 = l0*(xbar0 - x0) / (X*l0 + Y*m0 + Z*n0)              [transcribed]
-```
-
-5. Repeat with `(x1, y1, z1)` until `x_K` and `xbar_K` coincide. The paper reports about four
-   iterations for seven-place accuracy "with even the wildest aspherics".
-
-### Aspheric refraction — 1951 §E [transcribed]
-
-Differs from the spherical case only because the normal is not a unit vector:
+Its aspheric intersection iterates the *whole* surface rather than correcting a conic: find
+the intersection with a nearby sphere, evaluate `xbar0 = f(y0, z0)`, build the tangent plane
+at `(xbar0, y0, z0)`, intersect the ray with it at
+`G0 = l0*(xbar0 - x0)/(X*l0 + Y*m0 + Z*n0)`, and repeat — about four iterations for
+seven-place accuracy "with even the wildest aspherics". Its normal is left unnormalised,
+Eqs. (13)–(15),
 
 ```
-O^2     = l^2 + m^2 + n^2,   not 1
-xibar1  = X*l + Y*m + Z*n
-xibar1' = [O^2*(1 - mu1^2) + mu1^2*xibar1^2]^(1/2)
-gbar1   = (xibar1' - mu1*xibar1)/O^2
-
-X1 = mu1*X + gbar1*l
-Y1 = mu1*Y + gbar1*m
-Z1 = mu1*Z + gbar1*n
+l = (1 - c^2*s^2)^(1/2)
+m = -y*[c + l*(2*A2 + 4*A4*s^2 + ...)]
+n = -z*[c + l*(2*A2 + 4*A4*s^2 + ...)]
 ```
 
-The bars mark these as distinct from the spherical quantities. `(l, m, n)` are the direction
-numbers from the final iteration, and the `(x, y, z)` of that last iteration are the ones
-used in transferring to the next surface.
-
-Setting `O^2 = 1` reduces `xibar1'` to Eq. (7) and `gbar1` to Eq. (8), so the spherical and
-aspheric refractions are one equation. That gives a free test: a surface whose deformation
-coefficients are all zero must refract identically down both paths.
+which forces the refraction to carry `O^2 = l^2 + m^2 + n^2`:
+`xibar1' = [O^2*(1 - mu1^2) + mu1^2*xibar1^2]^(1/2)`, `gbar1 = (xibar1' - mu1*xibar1)/O^2`,
+`X1 = mu1*X + gbar1*l`. The 1968 treatment normalises in Eq. (1.16) and all of that
+disappears — one of the reasons for preferring it.
 
 ### Optical path and H — 1957 §B, §C
 
@@ -475,23 +506,90 @@ dH_bar = dH + N'*dl'*[1 - X'*X_p' - Y'*Y_p']/X_p'              (53)
 and in the summary form that the 1968 paper refers to, the same term appears as
 `+ (N'/X_p')*(1 - X'*X_p' - Y'*Y_p')*dl'` in Eq. (101).
 
-### Local path derivatives — 1968 §VI-C [transcribed]
+### Local path derivatives — 1968 Eq. (6.13)
 
 With `W01 = N0*X0 - N1*X1`:
 
 ```
-dPi/dN     = L
-dPi/dt     = N*X0
-dPi/dc     = W01*u / [l*(1 + l)]
-dPi/dK     = W01*c*f^2 / (2*l)          f the conic sag; see note
-dPi/dA(j)  = W01*u^j,    j = 1, 2, ...
+dPi/dN0     = L0
+dPi/dt0     = N0*X0
+dPi/dc1     = W01*u1/[l1*(1 + l1)]
+dPi/dK1     = W01*c1*f1^2/(2*l1)
+dPi/dA1(j)  = W01*u1^j,       j = 2 .. n
 ```
 
-Every one of these is `W01` times the axial displacement of the surface at the ray's own
-intersection radius, which is how they were verified; see *Verified so far*. The `dPi/dK`
-line came through the scan garbled and the form above is what reproduces the finite
-difference — it is consistent with `W01 * d(sag)/dK` using `d(sag)/dK = c^3*u^2/(2*l*(1+l)^2)`,
-but the printed form should be confirmed.
+Every one is `W01` times the corresponding term of (2.7) or (2.8) — the axial displacement of
+the surface at the ray's own intersection radius — which is both why they take this form and
+how they were verified; see *Verified so far*. Note `dPi/dK1` uses `f1`, which (1.18) has
+already computed, rather than the expanded `c^3*u^2/[2*l*(1+l)^2]`.
+
+The full `dSigma`, Eq. (5.12), sums these over the system and reduces for a plane focal
+surface, where `eps_(F+1) = (1, 0, 0)`, `alpha_(F+1),z = Y_F` and `alpha_(F+1),y = -Z_F`, to
+Eq. (5.13), `dSigma = N'*(Y'*dy' + Z'*dz') + dPi`.
+
+### The perturbation recursion — 1968 §IV and §VI
+
+The quantity propagated is `D_p r = (D_p y, D_p z, D_p Y, D_p Z)`, and it advances by two
+4x4 matrices per surface, Eqs. (6.1)–(6.3):
+
+```
+D_p r_(i+1)  = T_i * D_p r_i'    + d_p h_(i+1)
+D_p r_(i+1)' = R_(i+1) * D_p r_(i+1) + d_p theta_(i+1)
+```
+
+`T_i` carries the transfer and is the identity in its lower half; `R_(i+1)` carries the
+refraction and is the identity in its upper half. `d_p h` and `d_p theta` are the *direct*
+terms — the perturbation introduced at the surface whose parameter is being varied — and are
+zero elsewhere.
+
+For a whole system the products collapse into cumulative matrices, Eq. (6.8):
+
+```
+C_(F+1) = I,    C_i' = C_(i+1)*T_i,    C_i = C_i'*R_i
+```
+
+after which each parameter's derivative at the image is a short sum, Eq. (6.9): one product
+for `t_i`, two for `N_i`, three for each of `c_i`, `K_i` and `A_i(j)`. Table III lists which
+products go with which parameter.
+
+**The matrix elements are tabulated, not left to be derived.** Table I gives every entry of
+`T` and `R` in closed form, in terms of `eps`, `alpha`, `xi`, `g`, `F`, `G` and the
+collecting factors
+
+```
+a = eps1x*eps0y - eps0x*eps1y      b = eps1x*eps0z - eps0x*eps1z
+q = eps0x*xi1                      r = X0*xi1         s = X0*xi1'
+J = (F1^3 - G1)*eps1x^2*X1
+```
+
+Table II gives the direct terms `d_p h` and `d_p theta` for `N0`, `t0`, `c1`, `K1` and
+`A1(j)`, the three shape parameters sharing a column through the factors
+
+```
+         c1                K1                 A1(j)
+S_p  u1/[l1*(1+l1)]   c1*f1^2/(2*l1)          u1^j
+B_p      l1^-3        c1^3*u1/(2*l1^3)      2*j*u1^(j-1)
+```
+
+This matters for the plan: §IV and §VI are a transcription exercise, not a derivation. The
+work is in getting roughly fifty tabulated expressions right, which the finite-difference
+Jacobian can check one at a time.
+
+Two intermediate derivatives the tables are built on, for orientation: `G1 = 4*A1'' + K1*c1^3/l1^3`
+with `A1'' = sum j*(j-1)*A1(j)*u1^(j-2)`, Eqs. (3.10)–(3.11), and the index-ratio
+differential `dnu1/nu1 = dN0/N0 - dN1/N1`, Eq. (3.18).
+
+### Derivative of H — 1968 Eq. (6.12)
+
+```
+dH/dp = dPi_P/dp - dPi/dp
+        + N'*[(y' - y_P')*dY'/dp + z'*dZ'/dp + (Y_P' - Y')*dy_P'/dp]
+```
+
+at a fixed image plane, with refocusing added by 1957 Eq. (53)/(101) as above. This is the
+bridge: `dPi` from (6.13) is free, and `dY'/dp`, `dZ'/dp`, `dy_P'/dp` are what the recursion
+supplies. The chief ray contributes through both `dPi_P` and `dy_P'`, so it is differentiated
+alongside every other ray rather than treated as fixed.
 
 ### Note on two different `K`s
 
@@ -501,23 +599,20 @@ in the expansion `x = c*s^2/2 + (c^3/8 + K)*s^4 + ...`. The two are unrelated, a
 the conic constant. Three meanings for one letter across two papers and the modern
 convention, so every use in the code states which it is.
 
-### Items needing the printed page
+### What is not reproduced here
 
-The 1951 and 1957 equations above are confirmed against the papers. What remains is the
-block that matters most, since it is now the implementation target:
+Nothing above is reconstructed; all three papers' equations are confirmed. Two blocks are
+referred to rather than reproduced, because they are large tables and the implementation
+will transcribe them cell by cell with the citation attached:
 
-1. **1968 §I, Eqs. (1.1)–(1.24)** — the surface definition and the whole ray-tracing
-   summary. The scan is poor through this section and the shape is all I can read reliably:
-   the transfer `zeta0`, `B`, `C`, `D`, `L0` and the intercepts; `u1` and `l1`; the
-   deformation slope and Eqs. (1.12)–(1.15); the normal components (1.16); `W1`; and the
-   refraction (1.24). In particular `C` reads as `c1*(K1*X0^2 + Y0^2 + Z0^2)`, which the
-   spherical simplification `C = c1` corroborates, but the remaining terms of `B` and `D`
-   and all of (1.12)–(1.17) need the page.
-2. **1968 `dPi/dK`**, the printed form. The substance is settled, since the form in use
-   reproduces the finite difference; it is the printed expression that is wanted for the
-   record.
+- **1968 Table I** — every element of the transfer and refraction matrices `T` and `R`.
+- **1968 Table II** — the direct perturbation terms for `N0`, `t0`, `c1`, `K1` and `A1(j)`,
+  including the `a_i`, `b_i`, `d_i`, `M` and `V` factors.
 
-Item 1 blocks stage 1. Nothing is to be implemented from my reconstruction of it.
+Also not reproduced, and not needed: the 1957 merit-function performance numbers beyond
+`H` (chromatic by Conrady D−d, distortion, mechanical interference, glass choice), the 1951
+third-order coefficient apparatus, and 1968 §§II–III in their unreduced form, which are the
+derivations behind Tables I and II.
 
 ## Where Feder and Beam42 differ
 
@@ -608,8 +703,11 @@ object segment, so a path sum compared against it must do the same.
 ## What Feder does not cover
 
 Rotationally symmetric systems of spherical, conic and even-deformation surfaces, with the
-object at a finite distance or at infinity (Appendix I). That matches our prescriptions. Not
-covered, and not needed: tilts and decentres, gradient index, diffractive surfaces.
+object at a finite distance or at infinity (1957 Appendix I). That matches our prescriptions
+with one exception: the deformation series starts at `r^4`, so an asphere with an `r^2` term
+is outside it. The primary test case and the Otus are unaffected; the Canon EF 50mm f/1.0L
+family in `Examples/` is not. Not covered, and not needed: tilts and decentres, gradient
+index, diffractive surfaces.
 
 Also not covered, and ours: the aperture and vignetting model, the pupil sampling, glass
 catalogs and dispersion beyond an index per wavelength, and the MTF itself. Feder stops at
@@ -668,7 +766,7 @@ the second and third reproducing the paper's `dPi/dc` and `dPi/dK` when multipli
 | --- | --- | --- |
 | `VarRadius` | `d(sag)/dcv`, then the recursion | sag part verified |
 | `VarAsphK` | `d(sag)/dcc`, then the recursion | sag part verified |
-| `VarAsphCoeff` | `d(sag)/d(coefs[i])`, then the recursion | sag part verified |
+| `VarAsphCoeff` | `d(sag)/d(coefs[i])`, then the recursion | sag part verified. `coefs[i]` is `A(i+1)`, so `coefs[0]` — the `r^2` term — is outside the published series; see *The deformation series* |
 | `VarThickness` | `dPi/dt = N*X0`, then the recursion | neither part checked; a separation moves the whole downstream system, so it is a different family from a local surface displacement, and in the per-surface frame its derivative is taken at the frame transform |
 
 The index `N` is a parameter in Feder's treatment (`dPi/dN = L`) but is not a Beam42
@@ -722,15 +820,21 @@ step-independent amount. Report every new derivative as a step sweep, as the tab
 
 Each stage is independently useful and independently verifiable.
 
-1. **Feder's trace** (1968 §I-C), with the 1951 checks, validated surface by surface against
-   the nine reference traces of the primary test case. The spherical simplification of
-   §I-C-(2) first, then the conic, then the deformation — the Nikkor exercises all three,
-   with one asphere on surface 1 and 29 spherical surfaces.
-2. **`H`** (1957, Eq. 8) on the infinite sphere with the Par focal plane, as published.
-3. **The local path derivative** for profile parameters. Already verified against our
-   trace; re-verify inside the new one, where it is a step rather than a probe.
-4. **The perturbation recursion** (1968) for one variable and one surface type, checked
-   against the finite-difference column by step sweep.
+1. **Feder's trace** (1968 §I), with the 1951 checks, validated surface by surface against
+   the nine reference traces of the primary test case. The spherical specialisation
+   (1.22)–(1.23) first, then the conic (1.6)–(1.11), then the deformation iteration
+   (1.12)–(1.21) — the Nikkor exercises all three, with one asphere on surface 1 and 29
+   spherical surfaces, and a sphere traced through the general path must agree with the
+   specialisation exactly.
+2. **`H`** (1957 Eq. 8 / 1968 Eq. 6.10) on the infinite sphere with the Par focal plane, as
+   published, with `Sigma` accumulated by Eq. (5.1) and the `p0'` term of 1957 Eq. (47) for
+   the infinite object.
+3. **The local path derivative**, Eq. (6.13), for profile parameters. Already verified
+   against our trace; re-verify inside the new one, where it is a step rather than a probe.
+4. **The perturbation recursion**, Eqs. (6.1)–(6.9) with Tables I–III, for one variable and
+   one surface type, checked against the finite-difference column by step sweep. This is
+   transcription of tabulated expressions rather than derivation, so the risk is clerical:
+   roughly fifty cells, each independently checkable.
 5. **`GoalSpotDeviation` end to end** with that one variable, on a lens whose goals are all
    spot deviations. First measurement of solve time against the current path.
 6. **Extend the variable set** — conic, coefficients, then thickness.

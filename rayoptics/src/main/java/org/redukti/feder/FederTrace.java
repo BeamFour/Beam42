@@ -107,7 +107,7 @@ public final class FederTrace {
 
     private static boolean advanceOne(FederRays rays, int i, FederSurface from,
                                       FederSurface to, double nu, Surface record) {
-        final double dx = rays.dx[i], dy = rays.dy[i], dz = rays.dz[i];
+        final double dx = rays.dirX[i], dy = rays.dirY[i], dz = rays.dirZ[i];
 
         // --- Transfer to the conic, 1968 Eqs. (1.6)-(1.11). Closed form; the deformation
         // --- is corrected for afterwards.
@@ -205,9 +205,9 @@ public final class FederTrace {
         rays.x[i] = x1;
         rays.y[i] = y1;
         rays.z[i] = z1;
-        rays.dx[i] = dx1;
-        rays.dy[i] = dy1;
-        rays.dz[i] = dz1;
+        rays.dirX[i] = dx1;
+        rays.dirY[i] = dy1;
+        rays.dirZ[i] = dz1;
 
         if (record != null) {
             record.x[i] = x1;
@@ -248,16 +248,16 @@ public final class FederTrace {
             record.x[i] = rays.x[i];
             record.y[i] = rays.y[i];
             record.z[i] = rays.z[i];
-            record.dx[i] = rays.dx[i];
-            record.dy[i] = rays.dy[i];
-            record.dz[i] = rays.dz[i];
+            record.dx[i] = rays.dirX[i];
+            record.dy[i] = rays.dirY[i];
+            record.dz[i] = rays.dirZ[i];
             // The starting surface is a locating plane, so its normal is the axis and
             // nothing refracts there. The perturbation matrices read both, and leaving
             // them zero would divide by zero: the result multiplies a zero vector, but
             // zero times NaN is NaN.
             record.ex[i] = 1.0;
-            record.xi[i] = rays.dx[i];
-            record.xiPrime[i] = rays.dx[i];
+            record.xi[i] = rays.dirX[i];
+            record.xiPrime[i] = rays.dirX[i];
         }
     }
 

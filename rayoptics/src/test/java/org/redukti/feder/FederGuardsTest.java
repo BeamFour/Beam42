@@ -92,7 +92,7 @@ public class FederGuardsTest {
         assertEquals(0, rays.validCount());
 
         // The lane still holds finite numbers, which is exactly the danger.
-        assertTrue(Double.isFinite(rays.y[0]) && Double.isFinite(rays.dy[0]));
+        assertTrue(Double.isFinite(rays.y[0]) && Double.isFinite(rays.dirY[0]));
 
         assertThrows(IllegalStateException.class,
                 () -> FederWaveAberration.atImage(rays, system, records, 0, startTerm),

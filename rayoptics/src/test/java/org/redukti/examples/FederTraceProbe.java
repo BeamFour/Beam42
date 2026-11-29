@@ -130,9 +130,9 @@ public class FederTraceProbe {
             double dp = Math.max(Math.abs(rays.x[0] - expected.p.z),
                     Math.max(Math.abs(rays.y[0] - expected.p.y),
                             Math.abs(rays.z[0] - expected.p.x)));
-            double dd = Math.max(Math.abs(rays.dx[0] - expected.d.z),
-                    Math.max(Math.abs(rays.dy[0] - expected.d.y),
-                            Math.abs(rays.dz[0] - expected.d.x)));
+            double dd = Math.max(Math.abs(rays.dirX[0] - expected.d.z),
+                    Math.max(Math.abs(rays.dirY[0] - expected.d.y),
+                            Math.abs(rays.dirZ[0] - expected.d.x)));
             if (Math.max(dp, dd) > Math.max(worstPosition, worstDirection))
                 worstSurface = i;
             worstPosition = Math.max(worstPosition, dp);
@@ -141,7 +141,7 @@ public class FederTraceProbe {
             worstOnSurface = Math.max(worstOnSurface, Math.abs(
                     FederTrace.onSurfaceResidual(surface, rays.x[0], record.u[0])));
             worstUnit = Math.max(worstUnit, Math.abs(FederTrace.unitDirectionResidual(
-                    rays.dx[0], rays.dy[0], rays.dz[0])));
+                    rays.dirX[0], rays.dirY[0], rays.dirZ[0])));
             worstNormal = Math.max(worstNormal, normalDisagreement(surface, record));
         }
 

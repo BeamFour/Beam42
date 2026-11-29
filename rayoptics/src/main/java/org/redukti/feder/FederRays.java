@@ -31,7 +31,7 @@ public final class FederRays {
     /** Position at the current surface, in that surface's frame. */
     public final double[] x, y, z;
     /** Direction cosines after the current surface. */
-    public final double[] dx, dy, dz;
+    public final double[] dirX, dirY, dirZ;
     /** False once a ray has failed; its other values are then meaningless. */
     public final boolean[] valid;
 
@@ -42,30 +42,30 @@ public final class FederRays {
         this.x = new double[size];
         this.y = new double[size];
         this.z = new double[size];
-        this.dx = new double[size];
-        this.dy = new double[size];
-        this.dz = new double[size];
+        this.dirX = new double[size];
+        this.dirY = new double[size];
+        this.dirZ = new double[size];
         this.valid = new boolean[size];
         Arrays.fill(valid, true);
     }
 
     /** Sets one ray's starting position and direction. */
     public void set(int i, double px, double py, double pz,
-                    double ddx, double ddy, double ddz) {
+                    double dirx, double diry, double dirz) {
         x[i] = px;
         y[i] = py;
         z[i] = pz;
-        dx[i] = ddx;
-        dy[i] = ddy;
-        dz[i] = ddz;
+        dirX[i] = dirx;
+        dirY[i] = diry;
+        dirZ[i] = dirz;
         valid[i] = true;
     }
 
     /** A single ray, which is the degenerate block and is useful for probes and tests. */
     public static FederRays of(double px, double py, double pz,
-                               double ddx, double ddy, double ddz) {
+                               double dirx, double diry, double dirz) {
         FederRays rays = new FederRays(1);
-        rays.set(0, px, py, pz, ddx, ddy, ddz);
+        rays.set(0, px, py, pz, dirx, diry, dirz);
         return rays;
     }
 

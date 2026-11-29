@@ -247,7 +247,7 @@ public class FederPerturbationTest {
         FederRays rays = launch.rays();
         new FederSystem(surfaces).trace(rays);
         assertTrue(rays.valid[0], "a perturbed ray must still trace");
-        return new double[]{rays.y[0], rays.z[0], rays.dy[0], rays.dz[0]};
+        return new double[]{rays.y[0], rays.z[0], rays.dirY[0], rays.dirZ[0]};
     }
 
     private static double value(FederSurface surface, FederPerturbation.Parameter p) {

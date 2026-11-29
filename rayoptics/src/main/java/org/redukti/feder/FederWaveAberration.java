@@ -38,7 +38,7 @@ public final class FederWaveAberration {
      * <p><b>Call this before tracing.</b> The trace overwrites the launch state.
      */
     public static double startTerm(FederRays rays, int i) {
-        return rays.x[i] * rays.dx[i] + rays.y[i] * rays.dy[i] + rays.z[i] * rays.dz[i];
+        return rays.x[i] * rays.dirX[i] + rays.y[i] * rays.dirY[i] + rays.z[i] * rays.dirZ[i];
     }
 
     /** {@link #startTerm} for every ray in a block. */
@@ -91,7 +91,7 @@ public final class FederWaveAberration {
         if (!rays.valid[i])
             throw new IllegalStateException("ray " + i + " failed to trace; check "
                     + "FederRays.valid before collecting image data");
-        return new AtImage(rays.y[i], rays.z[i], rays.dy[i], rays.dz[i],
+        return new AtImage(rays.y[i], rays.z[i], rays.dirY[i], rays.dirZ[i],
                 opticalPath(system, records, i, startTerm));
     }
 
@@ -167,9 +167,9 @@ public final class FederWaveAberration {
         system.trace(par);
         if (!par.valid[0])
             return Double.NaN;
-        if (par.dy[0] == 0.0)
+        if (par.dirY[0] == 0.0)
             return Double.NaN;          // already parallel to the axis
-        double along = -par.y[0] / par.dy[0];
-        return par.x[0] + along * par.dx[0];
+        double along = -par.y[0] / par.dirY[0];
+        return par.x[0] + along * par.dirX[0];
     }
 }

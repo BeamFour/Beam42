@@ -1,0 +1,71 @@
+// This code is part of Beam42 project (https://github.com/BeamFour/Beam42)
+// Copyright 2025-2026 by Dibyendu Majumdar
+// License GPL v3
+package org.redukti.feder.optim;
+
+import org.junit.jupiter.api.Test;
+import org.redukti.feder.FederPerturbation;
+import org.redukti.feder.FederSurface;
+import org.redukti.feder.FederSystem;
+
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class FederOptimizerTest {
+    private static final List<RayLaunch> RAYS = List.of(
+            new RayLaunch(0, 0, Math.sqrt(0.9975), 0.05, 0),
+            new RayLaunch(6, 4, Math.sqrt(0.9975), 0.05, 0),
+            new RayLaunch(-9, 2, Math.sqrt(0.9975), 0.05, 0),
+            new RayLaunch(2, -7, Math.sqrt(0.9975), 0.05, 0));
+
+    private static FederSystem lens() {
+        return new FederSystem(new FederSurface[]{
+                FederSurface.sphere(0, 10, 1),
+                FederSurface.sphere(1.0 / 50, 5, 1.5),
+                FederSurface.sphere(-1.0 / 50, 58, 1),
+                FederSurface.sphere(0, 0, 1)});
+    }
+
+    @Test
+    void analyticJacobianMatchesFixedLaunchDifferences() {
+        var optimizer = new FederOptimizer(lens(), RAYS, List.of(
+                new FederVariable(new FederPerturbation.Curvature(1), 0.002),
+                new FederVariable(new FederPerturbation.Separation(2), 2.0),
+                new FederVariable(new FederPerturbation.Deformation(1, 2), 1e-6)), List.of(
+                new FederGoal.SpotRms(List.of(new FederGoal.SpotSample(1, 1),
+                        new FederGoal.SpotSample(2, 2), new FederGoal.SpotSample(3, 3)), 0.1, 3),
+                new FederGoal.RayAberration(1, 0, FederGoal.Axis.Y, 0, 2),
+                new FederGoal.RayAberration(2, 0, FederGoal.Axis.Z, 0, 1)));
+        double[] x = {0.2, -0.1, 0.3};
+        var evaluation = optimizer.evaluate(x);
+        double step = 1e-5;
+        for (int j = 0; j < x.length; j++) {
+            double[] plus = x.clone(), minus = x.clone();
+            plus[j] += step;
+            minus[j] -= step;
+            double[] fPlus = optimizer.evaluate(plus).residuals();
+            double[] fMinus = optimizer.evaluate(minus).residuals();
+            for (int i = 0; i < fPlus.length; i++)
+                assertEquals((fPlus[i] - fMinus[i]) / (2 * step),
+                        evaluation.jacobian()[i + j * fPlus.length], 2e-8);
+        }
+    }
+
+    @Test
+    void optimizerReducesSpotRmsByVaryingBackFocus() {
+        FederSystem initial = lens();
+        var goal = new FederGoal.SpotRms(List.of(new FederGoal.SpotSample(0, 1),
+                new FederGoal.SpotSample(1, 1), new FederGoal.SpotSample(2, 1),
+                new FederGoal.SpotSample(3, 1)), 0, 1);
+        var optimizer = new FederOptimizer(initial, RAYS, List.of(
+                new FederVariable(new FederPerturbation.Separation(2), 1.0)), List.of(goal));
+        double before = optimizer.evaluate(optimizer.initialCoordinates()).residuals()[0];
+        var result = optimizer.solve(1e-10);
+        assertTrue(result.status() > 0);
+        assertTrue(result.residuals()[0] < 0.25 * before);
+        assertEquals(58 + result.coordinates()[0], result.system().surfaces[2].t);
+        assertEquals(58, initial.surfaces[2].t);
+    }
+}

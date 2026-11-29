@@ -1188,6 +1188,41 @@ departures:
   Eq. (2.2), so that the check applies to a deformed surface as well.
 
 
+## Fixed-launch Feder optimizer
+
+`org.redukti.feder.optim` provides a separate Java API for single-wavelength
+geometric optimization. Frozen vignetting in the existing optimizer preserves
+the pupil remapping and, with SetPupil, the pupil value. The rebuilt model can
+still change the ray starts. The Feder optimizer holds each launch position and
+direction on its launch plane for the whole solve.
+
+Build the starting system with `FederSystem.fromModel`, trace the selected pupil
+samples once with the starting RayOptics model, and capture the resulting rays
+with `RayLaunch.fromRayOptics`. Supply the same launch-plane distance to both
+calls. Use the same baseline wavelength and choose the working image plane
+before building the optimizer. Launch indices identify the samples and their
+reference rays. A single solve can use launches from several fields.
+
+`FederVariable` identifies a surface parameter and its physical change per unit
+solver coordinate. Initial coordinates are zero offsets from the starting
+system. `FederGoal.SpotRms` measures weighted radius about the spot centroid.
+`FederGoal.RayAberration` measures a signed intercept difference from the
+selected reference ray along a Feder transverse axis. Targets use system
+units. RayOptics x maps to Feder z, and RayOptics y maps to Feder y.
+
+`FederOptimizer.evaluate` returns weighted residuals and a column-major
+analytic Jacobian. `solve` uses MINPACK and returns the accepted Feder system,
+residuals, solver coordinates and status. The starting prescription is left
+intact. The image plane moves only if its preceding separation is a variable.
+A trial with a failed trace receives a penalty. The solve keeps the chosen
+sample set and does not recompute aperture clipping, aiming or vignetting.
+Contrast, polychromatic goals and prescription writeback are future work.
+
+For the 14 mm example at field 0.700, the eleven aperture-passing rays from the
+3-ring, 4-spoke pattern gave a starting weighted RMS of 2.02079 micrometres in
+both traces. Varying only back focus reduced the fixed-launch RMS to 1.68263
+micrometres with a -0.005705 mm shift. MINPACK returned status 1.
+
 ## Stages 1-4 review
 
 **Recorded** 2026-11-29 01:57 UTC (Europe/London)

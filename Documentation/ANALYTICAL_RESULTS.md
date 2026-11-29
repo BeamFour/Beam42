@@ -1118,3 +1118,31 @@ The earlier Noctilux warm-up is excluded from both reported times.
 
 Note: the code changes for this were discarded (including the probe), so this feature is not 
 available.
+
+## Cosina Voigtlander APO-Lanthar 28 mm f/2, Trial 1 contrast
+
+`org.redukti.feder.optim.FederContrastTrialProbe <prescription>`
+checks the calibrated 6x12 contrast samples at fields 0, 0.3, 0.7 and
+1.0 in d/F/C. Pass `frozen` as the second argument to use
+`vignetting set-vig frozen` with the original committed prescription.
+The table records that run. The committed SetPupil run gave comparable
+errors.
+
+| Frequency, cycles/mm | Valid pairs | OPD error with per-band chief centre, waves | OPD error with shared image centre, waves | Derivative error, waves per solver coordinate |
+| --- | ---: | ---: | ---: | ---: |
+| 10 | 1728 | 0.182108 | 8.76e-7 | 2.98e-6 |
+| 30 | 1728 | 0.543302 | 2.55e-6 | 3.72e-6 |
+| 50 | 1728 | 0.899390 | 4.12e-6 | 3.10e-6 |
+
+Errors are maximum absolute differences. RayOptics centres each
+wavelength's reference sphere on the d-line image point. The original
+Feder finite-sphere helper centres it on each wavelength's own chief
+intercept. Using the RayOptics centre and each band's sphere radius
+recovers the paired OPD values.
+
+The probe checks one curvature, separation, conic constant and quartic
+asphere coefficient against central differences. The pupil launches,
+sphere centre, and sphere radius stay fixed. The derivative of the
+chief-ray optical path cancels between the two rays of a pair.
+A production contrast goal still needs to assemble the weighted residuals
+and define when to refresh shears, launches and the reference sphere.

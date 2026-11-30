@@ -487,26 +487,20 @@ measured differences spanning 0 to 31 waves. **The residual is a pure defocus pl
 pure tilt, both independent of the aberration**, which is what confirms the
 correction: a defect in it would scale with `q`, and this does not.
 
-A defocus and a tilt are what a displaced reference point produces. At `f/0.98` the
-image-space numerical aperture is 0.5102, so a wave of defocus is about 4.5 um and
-the measured `A` corresponds to an axial offset of
+A defocus and a tilt are what a displaced reference point produces, and a displaced
+reference point was the first explanation offered here. It was wrong. The residual is
+a launch-side term, identified and eliminated under
+[Upstream OPD fans](#upstream-opd-fans) below: `A` is the sag of the incoming
+wavefront, which the model's finite object distance makes a sphere where Eq. (47)
+assumes a plane, and `B` is the first-order part of the same sag off axis. Correcting
+the start term for it takes this residual to `3e-9` waves, so nothing image-side is
+left to attribute.
 
-```
-dz = 2*lambda*A/NA^2 = 3.5e-7 mm
-```
-
-about a third of a nanometre. The tilt at field 0.707 corresponds to a transverse
-offset of `lambda*B/NA`, about 0.11 nm. Neither is physical; they are the accumulated
-difference between locating the image point as `image_pt` in the final surface's frame
-plus the image thickness, and propagating to the focal plane through the Feder trace.
-The sensitivity is what makes sub-nanometre bookkeeping visible: at this aperture a
-nanometre is 2e-4 waves.
-
-For the contrast goals this is harmless. They use OPD differences between sheared
-pupil points, where a residual of this size contributes about `1e-4` waves times the
-shear as a fraction of the pupil, so of order `1e-6` waves. It would matter only to an
-absolute wavefront comparison at the `1e-5` level, which is not what either quantity
-is used for.
+For the contrast goals the residual is harmless either way. They use OPD differences
+between sheared pupil points, where a residual of this size contributes about `1e-4`
+waves times the shear as a fraction of the pupil, so of order `1e-6` waves. It would
+matter only to an absolute wavefront comparison at the `1e-5` level, which is not what
+either quantity is used for.
 
 ### Wide-angle check (14 mm example)
 
@@ -558,6 +552,139 @@ the derivatives of the sheared OPD pairs used by the contrast goals.
 
 Run `FederOpdComparisonProbe` with the prescription path, `true` for
 aperture checks, and `0.7` as the third argument to reproduce this check.
+
+## Upstream OPD fans
+
+The generated tests in `org.redukti.rayoptics.upstream` assert OPD fans whose values were
+captured from upstream ray-optics, to a relative `1e-6`. Reproducing those fans through
+Feder's trace and characteristic function therefore measures Feder against an independent
+reference rather than against our own OPD code. Five lenses carry OPD fans; each pins 126
+values, being 3 fields x 2 fan directions x 21 pupil samples at one wavelength.
+
+`FederUpstreamOpdProbe` reads each test's model, takes the launches and the reference
+sphere from the same `eval_opd_fan` call the test asserts, and computes
+`FederWaveAberration.finiteSphereOpd` for every fan point. The launches come from
+RayOptics' pupil aiming on purpose: what is being compared is the wave aberration
+calculation, not the aiming.
+
+Agreement after correcting the start term for the incoming wavefront's curvature, in
+waves at 587.5618 nm:
+
+| Lens | Surfaces | Fan P-V range, waves | Max abs difference, waves |
+| --- | ---: | ---: | ---: |
+| US 4,123,144 Ex. 8, Summicron R 50 mm f/2 | 12 | 1.46 to 7.62 | 1.7e-10 |
+| Nikkor Z 58 mm f/0.95 Ex. 1 | 31 | 1.31 to 5.46 | 2.6e-09 |
+| JP 2026-105585 Ex. 1 | 27 | 0.77 to 15.22 | 2.5e-09 |
+
+That is agreement to rounding, over 378 pupil samples, on fans spanning 15 waves.
+
+Two of the five lenses cannot be compared, both because their surfaces are outside
+Feder's form rather than because the calculation disagrees:
+
+* **US 4,717,245 Ex. 2 (Canon EF 50 mm f/1.0L).** Two surfaces are flat-based even
+  polynomials whose `r^2` coefficient carries the curvature: `0.007358` and `-0.007396`,
+  equivalent to radii near 68 mm. Feder's deformation series starts at `r^4`, so the term
+  has nowhere to go, and folding it into the base conic is exact only as a power series,
+  not for a truncated coefficient set. See
+  [the limits section of ANALYTICAL_EQUATIONS.md](ANALYTICAL_EQUATIONS.md). Admitting a
+  `j = 1` term would cover it: the trace equations use only `A(u)` and its first two
+  derivatives and are indifferent to where the series starts.
+* **JP 2018-189733 Ex. 1 (Sigma 14-24 mm).** Five `RadialPolynomial` surfaces with
+  nonzero odd-power terms, `r^3` upwards. Feder's surface admits even powers only, so
+  this one is outside it altogether.
+
+### The start term and the model's object distance
+
+Without the correction the three comparable lenses agree to between `8.7e-6` and `7.8e-5`
+waves. That residual is the same one measured under
+[H against our own OPD](#what-the-residual-is), and it is a launch-side term.
+
+A model at infinity writes a large but finite object distance, `1e10` mm in all five of
+these. The incoming wavefront is then a sphere of radius `D = |O|`, `O` being the object
+point relative to the starting plane's vertex, where 1957 Eq. (47) assumes a plane.
+Expanding `T.Q` and the true path `|T - O| - D` to second order in `T` leaves
+
+```
+T.Q - (|T - O| - D) = s^2 / (2 D),    s^2 = |T|^2 - (T.e)^2
+```
+
+with `e` the common field direction. `s` is measured from the line through the vertex
+along `e`, not from the chief ray's own start point; the two differ at first order off
+axis, which is the `B*rho` tilt term, and only the first is the sphere's sag. Any constant
+part of it cancels in `H`.
+
+Subtracting `s^2/(2 D)` from the start terms is what takes the agreement above from `1e-5`
+to `1e-9`. The predicted sag at the outermost start point equals the observed maximum
+difference to every digit the probe prints, in all 18 fans, which is what identifies the
+term rather than merely bounding it. On the Nikkor at field 0 both read `7.815e-5` waves,
+from a 30.3 mm start height at `D = 1e10` mm.
+
+Which of the two is the better number depends on what the prescription means. The
+prescriptions mean infinity, and Feder's plane start term is the infinity limit, so the
+uncorrected `H` is arguably the more faithful of the two and the `1e-5` waves is
+RayOptics tracing the `1e10` mm stand-in. The correction is what makes the comparison
+measure the same object either way.
+
+### Larger stand-ins for infinity
+
+Zemax substitutes `1e20` mm for an infinite object distance. Substituting it here does
+not work: the chief ray cannot be aimed at that distance on any of the three lenses, and
+`Double.POSITIVE_INFINITY` fails earlier still, in the first-order calculation.
+
+Sweeping the distance on the Nikkor confirms the mechanism a second way, by scaling.
+The sag term is proportional to `1/D` over five decades, field 0:
+
+| Object distance, mm | Predicted edge sag, waves | Observed max difference, waves |
+| ---: | ---: | ---: |
+| 1e10 | 7.815e-05 | 7.815e-05 |
+| 1e11 | 7.815e-06 | 7.815e-06 |
+| 1e13 | 7.815e-08 | 7.790e-08 |
+| 1e14 | 7.815e-09 | 7.845e-09 |
+| 1e15 | 7.815e-10 | 9.724e-10 |
+| 1e16 | 7.815e-11 | 2.870e-10 |
+
+The last row is the rounding floor, not a failure of the prediction. Our own OPD moves
+the same way: on axis it shifts by `7.8e-5` waves between `1e10` mm and anything beyond
+`1e13` mm, and then stops, which is the sag term being removed rather than any aberration
+changing. Both calculations therefore agree that the term is real and that `1e10` mm costs
+`7.8e-5` waves.
+
+RayOptics' setup degrades faster than the term shrinks. Maximum change in our own OPD
+against the `1e10` mm values, in waves, for the three convertible lenses:
+
+| Object distance, mm | Axial field | Off-axis fields | Setup |
+| ---: | ---: | ---: | --- |
+| 1e11 | 1.3e-5 to 7.0e-5 | 4.6e-6 to 5.9e-5 | all three lenses |
+| 1e12 | 1.4e-5 to 2.6e-5 | 1.5e-5 to 4.3e-4 | Nikkor fails |
+| 1e13 | 1.4e-5 to 7.8e-5 | 0.027 to 167 | all three lenses |
+| 1e16 | 5.6e-5 to 1.1e-4 | 0.047 to 128 | rays start to be lost |
+| 1e18 | 1.8e-3 to 3.5e-3 | 1.3 to 15.2 | Summicron fails |
+| 1e20 | - | - | all three fail to aim |
+| infinite | - | - | all three fail in first order |
+
+The off-axis columns from `1e13` on are not a change in the lens; they are the aiming and
+reference-sphere construction losing precision, because a field angle at object distance
+`D` puts the object point `D*tan(theta)` off axis, `3.6e19` mm at `1e20`. No solver
+tolerance recovers that in double precision. The axial field survives to about `1e16` mm
+because its object point stays on the axis.
+
+So the usable ceiling here is `1e11` mm for all fields, which buys one decade, and about
+`1e16` mm if only the axial field is wanted. Adopting `1e20` would mean handling an object
+at infinity as infinity rather than as a larger number: aiming through the entrance pupil
+with the field direction, not from an object point. That is a change to RayOptics' aiming,
+not to Feder's equations, which already take the infinity limit.
+
+Note also that the generated upstream values are specific to `1e10` mm. The axial fans
+move by `7.8e-5` waves, above the relative `1e-6` they are asserted to, so changing the
+stand-in means regenerating them.
+
+The production launch path is unchanged: `FederWaveAberration.startTerm` implements
+Eq. (47) as published, and the optimizer's absolute OPDs carry the same `1e-5` wave term.
+Because the launches are frozen for a solve, it enters as a fixed pupil-dependent offset
+of that size, and the contrast goals see it only through pupil-point differences.
+
+Run `FederUpstreamOpdProbe` with no arguments for all five, or with test class names for a
+subset.
 
 ## Fixed-launch optimizer: Noctilux Trial 3
 

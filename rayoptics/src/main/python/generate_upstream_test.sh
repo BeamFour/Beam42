@@ -63,5 +63,8 @@ if [ -z "$name" ]; then
     echo "Could not determine generated class name" >&2
     exit 1
 fi
-cp "$work/test.java" "$out_dir/$name.java"
+# The exporter prints with System.out.println, which ends the file with the
+# platform separator - a stray CR on Windows. Strip it so a regeneration on
+# either platform produces the same bytes.
+sed 's/\r$//' "$work/test.java" > "$out_dir/$name.java"
 echo "$name.java: $(grep -c assertClose "$out_dir/$name.java") assertions from $(grep -vc '^#' "$work/reference.txt") reference values"

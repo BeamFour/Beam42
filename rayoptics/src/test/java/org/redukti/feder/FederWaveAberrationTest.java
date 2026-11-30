@@ -175,6 +175,74 @@ public class FederWaveAberrationTest {
         }
     }
 
+    /**
+     * {@code L_-1} of 1957 Eq. (1.32) is the optical path from the object point to each
+     * ray's start point, less the principal ray's.
+     *
+     * <p>Checked against that definition directly, at an object distance where computing it
+     * that way is still well conditioned. At the 1e10 mm a model uses for infinity it is
+     * not, which is the reason Eq. (1.32) is written with a rationalized denominator, and
+     * the reason this test uses 1e3 mm instead.
+     */
+    @Test
+    public void finiteObjectLaunchTermIsThePathExcess() {
+        double distance = 1.0e3;
+        for (double height : new double[]{0.0, 40.0, -120.0}) {
+            // Rays from one object point to a spread of start points on the plane.
+            double[][] starts = {{0.0, 0.0}, {9.0, 0.0}, {-9.0, 0.0}, {4.0, 7.5}, {0.0, -6.0}};
+            FederRays rays = new FederRays(starts.length);
+            for (int i = 0; i < starts.length; i++) {
+                double dy = starts[i][0] - height, dz = starts[i][1];
+                double length = Math.sqrt(distance * distance + dy * dy + dz * dz);
+                rays.set(i, 0.0, starts[i][0], starts[i][1],
+                        distance / length, dy / length, dz / length);
+            }
+            double[] terms = FederWaveAberration.startTerms(rays, 0, distance);
+            double principal = Math.hypot(distance, height);
+            for (int i = 0; i < starts.length; i++) {
+                double expected = Math.sqrt(distance * distance
+                        + Math.pow(starts[i][0] - height, 2)
+                        + starts[i][1] * starts[i][1]) - principal;
+                assertEquals(expected, terms[i], 1.0e-10,
+                        "object height " + height + ", ray " + i);
+            }
+        }
+    }
+
+    /**
+     * Eq. (1.32) reduces to Eq. (45) as the object goes to infinity, so the two forms must
+     * meet rather than merely come close.
+     */
+    @Test
+    public void finiteObjectLaunchTermMeetsTheInfiniteForm() {
+        for (double tilt : new double[]{0.0, 0.05, 0.35}) {
+            FederRays rays = collimated(tilt, 10.0);
+            double[] plane = FederWaveAberration.startTerms(rays);
+            // An infinite or non-positive distance is an object at infinity by contract.
+            for (double distance : new double[]{Double.POSITIVE_INFINITY, 0.0, -1.0}) {
+                double[] terms = FederWaveAberration.startTerms(rays, 0, distance);
+                for (int i = 0; i < plane.length; i++)
+                    assertEquals(plane[i], terms[i], 0.0,
+                            "tilt " + tilt + ", distance " + distance + ", ray " + i);
+            }
+            // And a very distant object approaches it from the finite branch.
+            double[] distant = FederWaveAberration.startTerms(rays, 0, 1.0e18);
+            for (int i = 0; i < plane.length; i++)
+                assertEquals(plane[i], distant[i], 1.0e-12, "tilt " + tilt + ", ray " + i);
+        }
+    }
+
+    /** Appendix I measures from a start point on the plane, so x0 must be zero. */
+    @Test
+    public void finiteObjectLaunchTermRejectsAnOffPlaneStart() {
+        FederRays rays = collimated(0.1, 10.0);
+        rays.x[2] = 0.5;
+        var error = org.junit.jupiter.api.Assertions.assertThrows(
+                IllegalArgumentException.class,
+                () -> FederWaveAberration.startTerms(rays, 0, 1.0e4));
+        assertTrue(error.getMessage().contains("x0 must be zero"), error.getMessage());
+    }
+
     /** A positive singlet, with the focal plane roughly at the paraxial focus. */
     private static FederSystem lens(double start) {
         return new FederSystem(new FederSurface[]{

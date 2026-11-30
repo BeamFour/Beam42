@@ -329,6 +329,46 @@ sequence carries six quantities with no `z` or `Z`, which makes it the **meridia
 — the general equations above it retain both. The squared aperture radius propagates by
 `u1 = u0 + L0*(v0' + v1)` rather than from `z`, which is why `z` can be dropped.
 
+#### Finite object distance — 1957 Appendix I [transcribed]
+
+Eqs. (45) to (47) above are for an object at infinity. Appendix I gives the modifications
+for a finite object distance. `alpha^-1` is the **signed** object distance from the pupil
+plane, so `alpha` is negative for a real object in front of it, and `beta = H0*alpha` is
+the field-angle tangent for object height `H0`.
+
+```
+X0^-2 = 1 + (beta - alpha*y0)^2 + alpha^2*z0^2                       (1.30) [transcribed]
+Y0    = (beta - alpha*y0)*X0
+Z0    = -alpha*z0*X0
+
+p0'   = y0*Y0 + z0*Z0                                                (1.31) [transcribed]
+
+Sigma = N0*L_-1 + sum_{K=0..F} N_K*L_K                               (1.32) [transcribed]
+L_-1  = [2*beta*y0 - alpha*(y0^2 + z0^2)] / [X0^-1 + (1 + beta^2)^(1/2)]
+```
+
+An object at infinity has `alpha = 0`.
+
+Three things to note about this group.
+
+`L_-1` replaces `p0'` in the path sum rather than adding to it. At `alpha = 0` the two are
+identical: the numerator becomes `2*beta*y0`, the denominator `2*(1 + beta^2)^(1/2)`, and
+the quotient is `y0*Y0`, which is Eq. (45). Eq. (1.31) carries a `z0*Z0` term that Eq. (45)
+does not, because `Z0` vanishes with `alpha`.
+
+`L_-1` is the optical path from the object point to this ray's start point, less the
+principal ray's — the constant that cancels in `H`. Verified against that definition
+directly: at an object distance of 1e3 mm the two agree to 1e-14 relative.
+
+The rationalized denominator is the point of the form, not a tidying. At an object distance
+of 1e10 mm the two path lengths being differenced agree to more digits than a double
+carries, so computing `L_-1` from its definition returns **zero** on axis where Eq. (1.32)
+returns the correct 4.5e-8 mm.
+
+`FederWaveAberration.startTerms(rays, chief, objectDistance)` implements Eq. (1.32), taking
+`beta` from the principal ray by inverting Eq. (1.30). The implementation requires
+`x0 = 0`, as Appendix I does.
+
 The 1957 paper writes the index ratio as `nu`; 1951 writes it as `mu`. Same quantity.
 
 This block is superseded for implementation by 1968 §I-C, but it is the derivation that
@@ -612,6 +652,17 @@ rather than assumed away:
   path from the incoming wavefront is weighted by that same index and so carries a `p0'`
   term the expression omits. `FederPathDerivatives.wrtIndex` rejects surface 0 rather than
   returning the shorter answer. Every other space is unaffected.
+
+The object distance is **not** a third such gap, though it was taken for one here at first.
+Eqs. (45) to (47) are stated for an object at infinity, but Feder gives the finite-object
+form in Appendix I, transcribed above as
+[Eqs. (1.30) to (1.32)](#finite-object-distance--1957-appendix-i-transcribed). It is exact
+and better conditioned than the second-order correction that stood here before it was
+found. That matters in practice because a model standing an infinite conjugate off as a
+large number — `1e10` mm, in ray-optics — does have a curved incoming wavefront, worth
+`7.8e-5` waves at the edge of an f/0.95 pupil; using Eq. (1.32) is what takes agreement
+with ray-optics' own OPD from `1e-5` to `1e-9` waves. See
+[ANALYTICAL_RESULTS.md](ANALYTICAL_RESULTS.md).
 
 ### A third end-medium gap
 

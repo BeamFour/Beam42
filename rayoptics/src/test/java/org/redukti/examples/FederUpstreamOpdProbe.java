@@ -194,7 +194,7 @@ public class FederUpstreamOpdProbe {
                 rays.invalidate(i + 1);
 
         double[] starts = FederWaveAberration.startTerms(rays);
-        double[] curved = curvedWavefrontStartTerms(rays, starts, objectDistance);
+        double[] curved = FederWaveAberration.startTerms(rays, 0, objectDistance);
         List<FederTrace.Surface> records = system.trace(rays);
         double imageIndex = FederWaveAberration.imageIndex(system);
 
@@ -257,49 +257,6 @@ public class FederUpstreamOpdProbe {
         rays.set(lane, 0.0, atFirst.p.y + s * arriving.y, atFirst.p.x + s * arriving.x,
                 arriving.z, arriving.y, arriving.x);
         return true;
-    }
-
-    /**
-     * Feder's start terms with the incoming wavefront treated as a sphere rather than a
-     * plane.
-     *
-     * <p>1957 Eq. (47) makes the path well defined for an object at infinity: rays of one
-     * field then share a direction and the incoming wavefront is a plane, so {@code T.Q}
-     * is how far along its own ray each start point lies from it. A model that writes
-     * "infinity" as a large but finite object distance has a wavefront of radius
-     * {@code D = |O|} instead, {@code O} being the object point relative to the starting
-     * plane's vertex. Expanding {@code T.Q} and the true path {@code |T - O| - D} to second
-     * order in {@code T} leaves
-     *
-     * <pre>
-     *     T.Q - (|T - O| - D) = s^2 / (2 D),    s^2 = |T|^2 - (T.e)^2
-     * </pre>
-     *
-     * <p>where {@code e} is the common field direction. Note that {@code s} is measured
-     * from the line through the <em>vertex</em> along {@code e}, not from the chief ray's
-     * own start point; the two differ at first order off axis, and only the first is the
-     * sag of the incoming sphere. Any constant part of it cancels in {@code H}.
-     *
-     * <p>That is a diagnostic, not an improvement to the equation: the correction is the
-     * size of the only residual left against the upstream fans, and showing it accounts
-     * for that residual places the difference in the launch rather than in the
-     * characteristic function. It vanishes as the object distance grows.
-     */
-    private static double[] curvedWavefrontStartTerms(FederRays rays, double[] plane,
-                                                      double objectDistance) {
-        double[] result = plane.clone();
-        double cosine = rays.dirX[0];
-        if (!Double.isFinite(objectDistance) || objectDistance <= 0.0 || cosine <= 0.0)
-            return result;
-        double distance = objectDistance / cosine;     // |O|, along the chief ray
-        double ex = rays.dirX[0], ey = rays.dirY[0], ez = rays.dirZ[0];
-        for (int i = 0; i < rays.size; i++) {
-            double x = rays.x[i], y = rays.y[i], z = rays.z[i];
-            double along = x * ex + y * ey + z * ez;
-            double s2 = Math.max(0.0, x * x + y * y + z * z - along * along);
-            result[i] = plane[i] - s2 / (2.0 * distance);
-        }
-        return result;
     }
 
     /**

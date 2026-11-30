@@ -36,7 +36,7 @@ public record RayLaunch(double y, double z, double dirX, double dirY,
                 intercept.x + along * incident.x, incident.z, incident.y, incident.x);
     }
 
-    void place(FederRays rays, int lane) {
+    public void place(FederRays rays, int lane) {
         rays.set(lane, 0.0, y, z, dirX, dirY, dirZ);
     }
 }

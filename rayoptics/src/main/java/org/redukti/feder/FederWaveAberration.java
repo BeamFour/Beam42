@@ -50,6 +50,73 @@ public final class FederWaveAberration {
     }
 
     /**
+     * {@code L_-1}, the launch term for an object at a finite distance, 1957 Eq. (1.32) of
+     * Appendix I.
+     *
+     * <pre>
+     *     L_-1 = [2*beta*y0 - alpha*(y0^2 + z0^2)] / [X0^-1 + (1 + beta^2)^(1/2)]
+     *
+     *     X0^-2 = 1 + (beta - alpha*y0)^2 + alpha^2*z0^2        Eq. (1.30)
+     * </pre>
+     *
+     * <p>Feder states the opening equations for an object at infinity and gives the
+     * modifications for a finite object distance in Appendix I. {@code alpha^-1} is the
+     * <b>signed</b> object distance from the starting plane, so {@code alpha} is negative
+     * for a real object in front of it, and {@code beta = H0*alpha} is the field-angle
+     * tangent. {@code L_-1} replaces {@code p0'} in the path sum: Eq. (1.32) writes
+     * {@code Sigma = N0*L_-1 + sum N_K*L_K}.
+     *
+     * <p>{@code L_-1} is the optical path from the object point to this ray's start point,
+     * less the principal ray's, which is the constant that cancels in {@link #h}. What
+     * Eq. (1.32) buys over computing that difference directly is conditioning: at an object
+     * distance of {@code 1e10} mm the two path lengths agree to more digits than a double
+     * carries, so differencing them on axis returns zero where the rationalized form
+     * returns the correct {@code 4.5e-8} mm.
+     *
+     * <p>At {@code alpha = 0} this reduces identically to Eq. (45): the numerator becomes
+     * {@code 2*beta*y0} and the denominator {@code 2*(1 + beta^2)^(1/2)}, giving
+     * {@code y0*Y0}. The {@code z0*Z0} of Eq. (1.31) vanishes there with {@code Z0}, which
+     * is why the infinite-object form carries no {@code z} term.
+     *
+     * <p>This matters because a model standing an infinite conjugate off as a large number
+     * does have a curved incoming wavefront. At {@code 1e10} mm, which ray-optics uses,
+     * treating it as a plane costs {@code 7.8e-5} waves at the edge of an f/0.95 pupil.
+     * See Documentation/ANALYTICAL_RESULTS.md.
+     *
+     * @param chief          the principal ray's lane, which fixes {@code beta} by inverting
+     *                       {@code Y0 = (beta - alpha*y0)*X0} of Eq. (1.30)
+     * @param objectDistance the <b>unsigned</b> axial distance from the object to the
+     *                       starting plane, as a model's object gap gives it;
+     *                       {@code alpha = -1/objectDistance}. Infinite or non-positive is
+     *                       an object at infinity and defers to {@link #startTerms}
+     * @throws IllegalArgumentException if a ray does not start on the plane. Appendix I is
+     *                                  stated for rays on the pupil plane, where
+     *                                  {@code x0 = 0}; a ray held somewhere else would get
+     *                                  a term measured from the wrong place
+     */
+    public static double[] startTerms(FederRays rays, int chief, double objectDistance) {
+        if (!Double.isFinite(objectDistance) || objectDistance <= 0.0)
+            return startTerms(rays);
+        double alpha = -1.0 / objectDistance;
+        // beta from the principal ray, which is on the axis of the field by definition.
+        double beta = rays.dirY[chief] / rays.dirX[chief] + alpha * rays.y[chief];
+        double principalRoot = Math.sqrt(1.0 + beta * beta);        // (1 + beta^2)^(1/2)
+        double[] terms = new double[rays.size];
+        for (int i = 0; i < rays.size; i++) {
+            if (rays.x[i] != 0.0)
+                throw new IllegalArgumentException("ray " + i + " starts at x = "
+                        + rays.x[i] + "; Appendix I's L_-1 is measured from the object to a "
+                        + "start point on the plane, so x0 must be zero");
+            double y = rays.y[i], z = rays.z[i];
+            double tilt = beta - alpha * y;
+            double root = Math.sqrt(1.0 + tilt * tilt + alpha * alpha * z * z);   // X0^-1
+            terms[i] = (2.0 * beta * y - alpha * (y * y + z * z))
+                    / (root + principalRoot);
+        }
+        return terms;
+    }
+
+    /**
      * {@code Sigma = p0' + sum N_i L_i}, 1957 Eq. (47) and 1968 Eq. (5.1), accumulated from
      * the incoming wavefront to the last surface of the system.
      *

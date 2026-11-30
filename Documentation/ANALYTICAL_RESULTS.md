@@ -600,24 +600,26 @@ waves. That residual is the same one measured under
 [H against our own OPD](#what-the-residual-is), and it is a launch-side term.
 
 A model at infinity writes a large but finite object distance, `1e10` mm in all five of
-these. The incoming wavefront is then a sphere of radius `D = |O|`, `O` being the object
-point relative to the starting plane's vertex, where 1957 Eq. (47) assumes a plane.
-Expanding `T.Q` and the true path `|T - O| - D` to second order in `T` leaves
+these. The incoming wavefront is then a sphere of that radius, where 1957 Eqs. (45) to (47)
+assume a plane. Feder gives the finite-object form in Appendix I, Eq. (1.32), which replaces
+`p0'` with a path term `L_-1` measured from the object point and reduces identically to
+Eq. (45) as the object distance goes to infinity. It is transcribed in
+[ANALYTICAL_EQUATIONS.md](ANALYTICAL_EQUATIONS.md).
 
-```
-T.Q - (|T - O| - D) = s^2 / (2 D),    s^2 = |T|^2 - (T.e)^2
-```
+Using Eq. (1.32) is what takes the agreement above from `1e-5` to `1e-9`. The size of the
+term at the outermost start point equals the observed maximum difference to every digit the
+probe prints, in all 18 fans, which is what identifies it rather than merely bounding it.
+On the Nikkor at field 0 both read `7.815e-5` waves, from a 30.3 mm start height at
+`D = 1e10` mm.
 
-with `e` the common field direction. `s` is measured from the line through the vertex
-along `e`, not from the chief ray's own start point; the two differ at first order off
-axis, which is the `B*rho` tilt term, and only the first is the sphere's sag. Any constant
-part of it cancels in `H`.
-
-Subtracting `s^2/(2 D)` from the start terms is what takes the agreement above from `1e-5`
-to `1e-9`. The predicted sag at the outermost start point equals the observed maximum
-difference to every digit the probe prints, in all 18 fans, which is what identifies the
-term rather than merely bounding it. On the Nikkor at field 0 both read `7.815e-5` waves,
-from a 30.3 mm start height at `D = 1e10` mm.
+This was first derived here as a second-order correction, `s^2/(2 D)` subtracted from
+`T.Q`, before Appendix I was noticed. The two agree to `5e-11` waves on these lenses, so
+the measurements above are unchanged by the switch, and the assertions did not move. Two
+reasons to keep Feder's anyway: it is exact rather than truncated at `s^4/D^3`, and it is
+conditioned for exactly this case. Computing `L_-1` from its own definition — the object
+to start-point path, less the principal ray's — returns zero on axis at `D = 1e10` mm,
+because the two lengths agree to more digits than a double carries, while the rationalized
+form of Eq. (1.32) returns the correct `4.5e-8` mm. Published form, published reason.
 
 Which of the two is the better number depends on what the prescription means. The
 prescriptions mean infinity, and Feder's plane start term is the infinity limit, so the
@@ -685,6 +687,31 @@ of that size, and the contrast goals see it only through pupil-point differences
 
 Run `FederUpstreamOpdProbe` with no arguments for all five, or with test class names for a
 subset.
+
+### The assertions
+
+`JavaTestWriter` emits a `feder_opd_fans` method alongside `aberration_fans`, asserting the
+same OPD literals against `FederOpdFan.opd`. Three of the five lenses carry it, 126
+assertions each; the Canon and the Sigma carry a comment naming the surfaces that put them
+outside Feder's form. Only the reference wavelength is asserted, because `trace_fan` centres
+every wavelength's sphere on the central one's image point, which is not the chief ray's own
+intercept at any other wavelength.
+
+The tolerance is the `1e-6` the ray data uses, and for the same reason: Feder is traced from
+the same iterated launches, so it cannot agree with upstream more tightly than they do. That
+is loose against the measured `1e-9`, but it is not slack. Replacing the finite-object start
+term with Eq. (47)'s plane form fails all three lenses at the first assertion, by the
+predicted sag: on the Nikkor `2.9030674` against `2.9029893`, a difference of `7.8e-5`.
+
+`FederOpdFan` is what the tests call, and it takes the launches and reference sphere from the
+`eval_opd_fan` that produced the fan, so it has to be called straight after one.
+
+Regenerating is `generate_upstream_test.sh` with
+`--only-d-line --dont-use-glass-types --vig-type set-vig`. Note that the Sigma 14-24 is
+**not** regenerable without an upstream sync: its fan and ray values moved under upstream's
+issue #225 changes, and it carries hand-widened tolerances that a regeneration would
+discard. It was left alone, so it will pick up its skip comment whenever those fixtures are
+next refreshed deliberately.
 
 ## Fixed-launch optimizer: Noctilux Trial 3
 

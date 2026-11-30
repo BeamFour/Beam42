@@ -2,6 +2,7 @@ package org.redukti.rayoptics.upstream;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.redukti.feder.FederOpdFan;
 import org.redukti.rayoptics.elem.profiles.EvenPolynomial;
 import org.redukti.rayoptics.elem.profiles.RadialPolynomial;
 import org.redukti.rayoptics.analysis.TransverseRayAberrationAnalysis;
@@ -3589,6 +3590,171 @@ public class JP2026105585Example01UpstreamTest {
         assertClose("fan.2.0.1.20.pupil", 0.9999999999999998d, abrf2w0xy1.fan_x.get(20), 1.0e-6);
         assertClose("fan.2.0.1.20.t_abr", -0.2363357466056364d, abrf2w0xy1.fan_y.get(20), 1.0e-6);
         assertClose("fan.2.0.1.20.opd", 15.223376837869612d, opdf2w0xy1.fan_y.get(20), 1.0e-6);
+    }
+
+    @Test
+    public void feder_opd_fans() {
+        var opm = build();
+        var options = new TraceOptions();
+        var coefs = feder_coefficients();
+
+        var opdf0xy0 = WavefrontAberrationAnalysis.eval_opd_fan(opm, 0, 0, 21, false, options).fans.get(0);
+        var federf0xy0 = FederOpdFan.opd(opm, 0, opdf0xy0, coefs);
+        Assertions.assertEquals(21, federf0xy0.length, "feder fan 0.0 ray count");
+        assertClose("feder.0.0.0.0.opd", 0.24818952060037294d, federf0xy0[0], 1.0e-6);
+        assertClose("feder.0.0.0.1.opd", -0.29385547155075026d, federf0xy0[1], 1.0e-6);
+        assertClose("feder.0.0.0.2.opd", -0.5255493047493137d, federf0xy0[2], 1.0e-6);
+        assertClose("feder.0.0.0.3.opd", -0.5157979915856844d, federf0xy0[3], 1.0e-6);
+        assertClose("feder.0.0.0.4.opd", -0.3742117089967778d, federf0xy0[4], 1.0e-6);
+        assertClose("feder.0.0.0.5.opd", -0.25023902099141193d, federf0xy0[5], 1.0e-6);
+        assertClose("feder.0.0.0.6.opd", -0.18551704873714864d, federf0xy0[6], 1.0e-6);
+        assertClose("feder.0.0.0.7.opd", -0.14183186498845077d, federf0xy0[7], 1.0e-6);
+        assertClose("feder.0.0.0.8.opd", -0.08513964928145562d, federf0xy0[8], 1.0e-6);
+        assertClose("feder.0.0.0.9.opd", -0.025958891121880864d, federf0xy0[9], 1.0e-6);
+        assertClose("feder.0.0.0.10.opd", -7.952322768165111E-29d, federf0xy0[10], 1.0e-6);
+        assertClose("feder.0.0.0.11.opd", -0.025958891121638766d, federf0xy0[11], 1.0e-6);
+        assertClose("feder.0.0.0.12.opd", -0.0851396492811722d, federf0xy0[12], 1.0e-6);
+        assertClose("feder.0.0.0.13.opd", -0.14183186498717532d, federf0xy0[13], 1.0e-6);
+        assertClose("feder.0.0.0.14.opd", -0.18551704877191663d, federf0xy0[14], 1.0e-6);
+        assertClose("feder.0.0.0.15.opd", -0.2502390209679819d, federf0xy0[15], 1.0e-6);
+        assertClose("feder.0.0.0.16.opd", -0.3742117089491613d, federf0xy0[16], 1.0e-6);
+        assertClose("feder.0.0.0.17.opd", -0.5157979915361784d, federf0xy0[17], 1.0e-6);
+        assertClose("feder.0.0.0.18.opd", -0.5255493047595166d, federf0xy0[18], 1.0e-6);
+        assertClose("feder.0.0.0.19.opd", -0.2938554715379036d, federf0xy0[19], 1.0e-6);
+        assertClose("feder.0.0.0.20.opd", 0.24818952060037294d, federf0xy0[20], 1.0e-6);
+
+        var opdf0xy1 = WavefrontAberrationAnalysis.eval_opd_fan(opm, 0, 1, 21, false, options).fans.get(0);
+        var federf0xy1 = FederOpdFan.opd(opm, 0, opdf0xy1, coefs);
+        Assertions.assertEquals(21, federf0xy1.length, "feder fan 0.1 ray count");
+        assertClose("feder.0.0.1.0.opd", 0.24818952060037294d, federf0xy1[0], 1.0e-6);
+        assertClose("feder.0.0.1.1.opd", -0.29385547155075026d, federf0xy1[1], 1.0e-6);
+        assertClose("feder.0.0.1.2.opd", -0.5255493047493137d, federf0xy1[2], 1.0e-6);
+        assertClose("feder.0.0.1.3.opd", -0.5157979915856844d, federf0xy1[3], 1.0e-6);
+        assertClose("feder.0.0.1.4.opd", -0.3742117089967778d, federf0xy1[4], 1.0e-6);
+        assertClose("feder.0.0.1.5.opd", -0.25023902099141193d, federf0xy1[5], 1.0e-6);
+        assertClose("feder.0.0.1.6.opd", -0.18551704873714864d, federf0xy1[6], 1.0e-6);
+        assertClose("feder.0.0.1.7.opd", -0.14183186498845077d, federf0xy1[7], 1.0e-6);
+        assertClose("feder.0.0.1.8.opd", -0.08513964928145562d, federf0xy1[8], 1.0e-6);
+        assertClose("feder.0.0.1.9.opd", -0.025958891121880864d, federf0xy1[9], 1.0e-6);
+        assertClose("feder.0.0.1.10.opd", -7.952322768165111E-29d, federf0xy1[10], 1.0e-6);
+        assertClose("feder.0.0.1.11.opd", -0.025958891121638766d, federf0xy1[11], 1.0e-6);
+        assertClose("feder.0.0.1.12.opd", -0.0851396492811722d, federf0xy1[12], 1.0e-6);
+        assertClose("feder.0.0.1.13.opd", -0.14183186498717532d, federf0xy1[13], 1.0e-6);
+        assertClose("feder.0.0.1.14.opd", -0.18551704877191663d, federf0xy1[14], 1.0e-6);
+        assertClose("feder.0.0.1.15.opd", -0.2502390209679819d, federf0xy1[15], 1.0e-6);
+        assertClose("feder.0.0.1.16.opd", -0.3742117089491613d, federf0xy1[16], 1.0e-6);
+        assertClose("feder.0.0.1.17.opd", -0.5157979915361784d, federf0xy1[17], 1.0e-6);
+        assertClose("feder.0.0.1.18.opd", -0.5255493047595166d, federf0xy1[18], 1.0e-6);
+        assertClose("feder.0.0.1.19.opd", -0.2938554715379036d, federf0xy1[19], 1.0e-6);
+        assertClose("feder.0.0.1.20.opd", 0.24818952060037294d, federf0xy1[20], 1.0e-6);
+
+        var opdf1xy0 = WavefrontAberrationAnalysis.eval_opd_fan(opm, 1, 0, 21, false, options).fans.get(0);
+        var federf1xy0 = FederOpdFan.opd(opm, 1, opdf1xy0, coefs);
+        Assertions.assertEquals(21, federf1xy0.length, "feder fan 1.0 ray count");
+        assertClose("feder.1.0.0.0.opd", 6.719903740264341d, federf1xy0[0], 1.0e-6);
+        assertClose("feder.1.0.0.1.opd", 4.980000083885876d, federf1xy0[1], 1.0e-6);
+        assertClose("feder.1.0.0.2.opd", 3.7675026439313335d, federf1xy0[2], 1.0e-6);
+        assertClose("feder.1.0.0.3.opd", 2.8396759179132776d, federf1xy0[3], 1.0e-6);
+        assertClose("feder.1.0.0.4.opd", 2.091422143172912d, federf1xy0[4], 1.0e-6);
+        assertClose("feder.1.0.0.5.opd", 1.4582785549883968d, federf1xy0[5], 1.0e-6);
+        assertClose("feder.1.0.0.6.opd", 0.926017783840413d, federf1xy0[6], 1.0e-6);
+        assertClose("feder.1.0.0.7.opd", 0.5088439990614667d, federf1xy0[7], 1.0e-6);
+        assertClose("feder.1.0.0.8.opd", 0.21894037931083735d, federf1xy0[8], 1.0e-6);
+        assertClose("feder.1.0.0.9.opd", 0.05320473787279424d, federf1xy0[9], 1.0e-6);
+        assertClose("feder.1.0.0.10.opd", -6.261574354891727E-29d, federf1xy0[10], 1.0e-6);
+        assertClose("feder.1.0.0.11.opd", 0.053204737776734505d, federf1xy0[11], 1.0e-6);
+        assertClose("feder.1.0.0.12.opd", 0.21894037930972723d, federf1xy0[12], 1.0e-6);
+        assertClose("feder.1.0.0.13.opd", 0.5088439990488065d, federf1xy0[13], 1.0e-6);
+        assertClose("feder.1.0.0.14.opd", 0.9260177837479202d, federf1xy0[14], 1.0e-6);
+        assertClose("feder.1.0.0.15.opd", 1.4582785549755466d, federf1xy0[15], 1.0e-6);
+        assertClose("feder.1.0.0.16.opd", 2.0914221431551487d, federf1xy0[16], 1.0e-6);
+        assertClose("feder.1.0.0.17.opd", 2.839675917877944d, federf1xy0[17], 1.0e-6);
+        assertClose("feder.1.0.0.18.opd", 3.767502643994446d, federf1xy0[18], 1.0e-6);
+        assertClose("feder.1.0.0.19.opd", 4.980000083885876d, federf1xy0[19], 1.0e-6);
+        assertClose("feder.1.0.0.20.opd", 6.719903740293055d, federf1xy0[20], 1.0e-6);
+
+        var opdf1xy1 = WavefrontAberrationAnalysis.eval_opd_fan(opm, 1, 1, 21, false, options).fans.get(0);
+        var federf1xy1 = FederOpdFan.opd(opm, 1, opdf1xy1, coefs);
+        Assertions.assertEquals(21, federf1xy1.length, "feder fan 1.1 ray count");
+        assertClose("feder.1.0.1.0.opd", 6.153945778128441d, federf1xy1[0], 1.0e-6);
+        assertClose("feder.1.0.1.1.opd", 4.5487872866449965d, federf1xy1[1], 1.0e-6);
+        assertClose("feder.1.0.1.2.opd", 3.2835297250723556d, federf1xy1[2], 1.0e-6);
+        assertClose("feder.1.0.1.3.opd", 2.3317547875311577d, federf1xy1[3], 1.0e-6);
+        assertClose("feder.1.0.1.4.opd", 1.6282116136440659d, federf1xy1[4], 1.0e-6);
+        assertClose("feder.1.0.1.5.opd", 1.1044847068113122d, federf1xy1[5], 1.0e-6);
+        assertClose("feder.1.0.1.6.opd", 0.7074074547921437d, federf1xy1[6], 1.0e-6);
+        assertClose("feder.1.0.1.7.opd", 0.4050673573105937d, federf1xy1[7], 1.0e-6);
+        assertClose("feder.1.0.1.8.opd", 0.18487087493946983d, federf1xy1[8], 1.0e-6);
+        assertClose("feder.1.0.1.9.opd", 0.04752793035858246d, federf1xy1[9], 1.0e-6);
+        assertClose("feder.1.0.1.10.opd", 0.0d, federf1xy1[10], 1.0e-6);
+        assertClose("feder.1.0.1.11.opd", 0.0772707367333519d, federf1xy1[11], 1.0e-6);
+        assertClose("feder.1.0.1.12.opd", 0.31169133487035156d, federf1xy1[12], 1.0e-6);
+        assertClose("feder.1.0.1.13.opd", 0.700574205459444d, federf1xy1[13], 1.0e-6);
+        assertClose("feder.1.0.1.14.opd", 1.2396947941282426d, federf1xy1[14], 1.0e-6);
+        assertClose("feder.1.0.1.15.opd", 1.9376713338704015d, federf1xy1[15], 1.0e-6);
+        assertClose("feder.1.0.1.16.opd", 2.834890885488957d, federf1xy1[16], 1.0e-6);
+        assertClose("feder.1.0.1.17.opd", 4.027539185022845d, federf1xy1[17], 1.0e-6);
+        assertClose("feder.1.0.1.18.opd", 5.7031343130540275d, federf1xy1[18], 1.0e-6);
+        assertClose("feder.1.0.1.19.opd", 8.20416273065503d, federf1xy1[19], 1.0e-6);
+        assertClose("feder.1.0.1.20.opd", 12.154144581325806d, federf1xy1[20], 1.0e-6);
+
+        var opdf2xy0 = WavefrontAberrationAnalysis.eval_opd_fan(opm, 2, 0, 21, false, options).fans.get(0);
+        var federf2xy0 = FederOpdFan.opd(opm, 2, opdf2xy0, coefs);
+        Assertions.assertEquals(21, federf2xy0.length, "feder fan 2.0 ray count");
+        assertClose("feder.2.0.0.0.opd", 8.940816067527269d, federf2xy0[0], 1.0e-6);
+        assertClose("feder.2.0.0.1.opd", 6.903878709019579d, federf2xy0[1], 1.0e-6);
+        assertClose("feder.2.0.0.2.opd", 5.323262807968313d, federf2xy0[2], 1.0e-6);
+        assertClose("feder.2.0.0.3.opd", 4.037301544703234d, federf2xy0[3], 1.0e-6);
+        assertClose("feder.2.0.0.4.opd", 2.9641792438696264d, federf2xy0[4], 1.0e-6);
+        assertClose("feder.2.0.0.5.opd", 2.0641218664255176d, federf2xy0[5], 1.0e-6);
+        assertClose("feder.2.0.0.6.opd", 1.3243228839381846d, federf2xy0[6], 1.0e-6);
+        assertClose("feder.2.0.0.7.opd", 0.7454100016466987d, federf2xy0[7], 1.0e-6);
+        assertClose("feder.2.0.0.8.opd", 0.330967329719799d, federf2xy0[8], 1.0e-6);
+        assertClose("feder.2.0.0.9.opd", 0.08262435949731435d, federf2xy0[9], 1.0e-6);
+        assertClose("feder.2.0.0.10.opd", -4.3821938379520937E-29d, federf2xy0[10], 1.0e-6);
+        assertClose("feder.2.0.0.11.opd", 0.08262435950792832d, federf2xy0[11], 1.0e-6);
+        assertClose("feder.2.0.0.12.opd", 0.33096732973215204d, federf2xy0[12], 1.0e-6);
+        assertClose("feder.2.0.0.13.opd", 0.7454100016305429d, federf2xy0[13], 1.0e-6);
+        assertClose("feder.2.0.0.14.opd", 1.3243228838856078d, federf2xy0[14], 1.0e-6);
+        assertClose("feder.2.0.0.15.opd", 2.0641218663977385d, federf2xy0[15], 1.0e-6);
+        assertClose("feder.2.0.0.16.opd", 2.96417924391403d, federf2xy0[16], 1.0e-6);
+        assertClose("feder.2.0.0.17.opd", 4.037301544656364d, federf2xy0[17], 1.0e-6);
+        assertClose("feder.2.0.0.18.opd", 5.323262807968313d, federf2xy0[18], 1.0e-6);
+        assertClose("feder.2.0.0.19.opd", 6.903878709135601d, federf2xy0[19], 1.0e-6);
+        assertClose("feder.2.0.0.20.opd", 8.940816067484574d, federf2xy0[20], 1.0e-6);
+
+        var opdf2xy1 = WavefrontAberrationAnalysis.eval_opd_fan(opm, 2, 1, 21, false, options).fans.get(0);
+        var federf2xy1 = FederOpdFan.opd(opm, 2, opdf2xy1, coefs);
+        Assertions.assertEquals(21, federf2xy1.length, "feder fan 2.1 ray count");
+        assertClose("feder.2.0.1.0.opd", 5.44607250922382d, federf2xy1[0], 1.0e-6);
+        assertClose("feder.2.0.1.1.opd", 4.413586959020684d, federf2xy1[1], 1.0e-6);
+        assertClose("feder.2.0.1.2.opd", 3.480255221698049d, federf2xy1[2], 1.0e-6);
+        assertClose("feder.2.0.1.3.opd", 2.657175841056104d, federf2xy1[3], 1.0e-6);
+        assertClose("feder.2.0.1.4.opd", 1.9481644421055233d, federf2xy1[4], 1.0e-6);
+        assertClose("feder.2.0.1.5.opd", 1.3527001690825686d, federf2xy1[5], 1.0e-6);
+        assertClose("feder.2.0.1.6.opd", 0.8681688956676732d, federf2xy1[6], 1.0e-6);
+        assertClose("feder.2.0.1.7.opd", 0.4915902531191004d, federf2xy1[7], 1.0e-6);
+        assertClose("feder.2.0.1.8.opd", 0.22092746556253007d, federf2xy1[8], 1.0e-6);
+        assertClose("feder.2.0.1.9.opd", 0.056131630751516275d, federf2xy1[9], 1.0e-6);
+        assertClose("feder.2.0.1.10.opd", 0.0d, federf2xy1[10], 1.0e-6);
+        assertClose("feder.2.0.1.11.opd", 0.08031704359705648d, federf2xy1[11], 1.0e-6);
+        assertClose("feder.2.0.1.12.opd", 0.3345509406351717d, federf2xy1[12], 1.0e-6);
+        assertClose("feder.2.0.1.13.opd", 0.7903081467940049d, federf2xy1[13], 1.0e-6);
+        assertClose("feder.2.0.1.14.opd", 1.48719912652749d, federf2xy1[14], 1.0e-6);
+        assertClose("feder.2.0.1.15.opd", 2.479409831664155d, federf2xy1[15], 1.0e-6);
+        assertClose("feder.2.0.1.16.opd", 3.838815586250355d, federf2xy1[16], 1.0e-6);
+        assertClose("feder.2.0.1.17.opd", 5.658641995715901d, federf2xy1[17], 1.0e-6);
+        assertClose("feder.2.0.1.18.opd", 8.057643091452059d, federf2xy1[18], 1.0e-6);
+        assertClose("feder.2.0.1.19.opd", 11.18466557806462d, federf2xy1[19], 1.0e-6);
+        assertClose("feder.2.0.1.20.opd", 15.223376837869612d, federf2xy1[20], 1.0e-6);
+    }
+
+    private static double[][] feder_coefficients() {
+        var coefs = new double[28][];
+        coefs[11] = new double[]{0.0d, -1.9551E-6d, -3.6039E-9d, 1.7572E-12d, -9.2051E-15d, -5.2524E-18d, 8.4241E-22d, -6.4123E-24d};
+        coefs[25] = new double[]{0.0d, -8.3587E-5d, 2.3742E-7d, -2.1119E-9d, 1.218E-11d, -2.447E-14d, 3.9679E-18d, 2.0037E-20d, 3.4759E-23d};
+        coefs[26] = new double[]{0.0d, -6.6648E-5d, 3.0363E-7d, -2.4798E-9d, 1.6564E-11d, -5.291E-14d, 6.3909E-17d, 7.1911E-21d};
+        return coefs;
     }
 
     @Test

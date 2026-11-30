@@ -717,6 +717,19 @@ issue #225 changes, and it carries hand-widened tolerances that a regeneration w
 discard. It was left alone, so it will pick up its skip comment whenever those fixtures are
 next refreshed deliberately.
 
+### Wide-angle check: Canon RF 14 mm f/1.4, US 2026/0235852 Example 1
+
+The infinity configuration uses the patent's f/1.45 and 104.8° full field.
+The upstream fixture uses the d line, prescription index and Abbe values,
+and set-vig. It checks 21 OPD samples per orientation at field fractions
+0, 0.707 and 1.0, including both fans at the 52.4° half-field.
+
+At the outer field, Java RayOptics and Feder both differ from Python upstream
+by up to about 1.7e-6 waves. The fixture uses a scaled tolerance of 2e-6 for
+those upstream OPD checks and 5e-6 for outer-field ray y and z intercepts.
+It separately checks Feder against Java RayOptics on the same launches and
+reference sphere to 1e-8 waves across all six fans.
+
 ## Fixed-launch optimizer: Noctilux Trial 3
 
 Use the starting prescription in

@@ -1,38 +1,8 @@
 # Analytical derivatives
 
-Whether the optimizer's Jacobian can be computed in closed form instead of by finite
-differences: for which variables, for which goals, and at what cost.
-
-The approach is a self-contained implementation of Feder's three papers - trace,
-characteristic function, derivatives - as new Beam42 code, rather than derivatives grafted
-onto the existing ray trace. This document covers the purpose, the scope, how the code is
-used, and what remains to do.
-
-The formulas are in [ANALYTICAL_EQUATIONS.md](ANALYTICAL_EQUATIONS.md), which is the
-reference the code cites equation by equation. The measurements, stage results and reviews
-are in [ANALYTICAL_RESULTS.md](ANALYTICAL_RESULTS.md).
-
-## Why
-
-Two reasons, in order of weight.
-
-**Cost.** `buildJacobian` ([LMDerMeritFunction.java](../rayoptics/src/main/java/org/redukti/optim/LMDerMeritFunction.java))
-evaluates `2n + 2` complete analyses per iteration: one base point, a forward and a
-backward probe per variable, and one restoring evaluation. On a 30-variable run that is 62
-of the 63 traces the solver spends per iteration. The Jacobian is not part of the
-per-iteration cost, it is the per-iteration cost.
-
-**Exactness.** The central difference carries truncation error, and the tolerant Jacobian
-degrades a column to a one-sided difference, `O(h)`, whenever a probe ray fails.
-[REVIEW.md](REVIEW.md) records a sweep in which `GeoMTF` jitters by ±0.008 against a true
-change of ~0.0015 over a third of a Jacobian step, so its central-difference derivative is
-close to random.
-
-## The published chain
-
-Everything implemented here is to correspond to a numbered equation in one of these papers,
-named in the code at the point of use. They form a dependency chain, and each supplies what
-the next differentiates.
+Donald P. Feder published three important papers that described how to implement
+ray tracing and compute various aberrations. He also gave detailed formulas for calculating
+derivatives for use by optimization programs in a merit function.
 
 | Paper | Supplies |
 | --- | --- |
@@ -40,23 +10,62 @@ the next differentiates.
 | D. P. Feder, "Calculation of an optical merit function and its derivatives with respect to the system parameters," J. Opt. Soc. Am. **47**, 913 (1957). [doi:10.1364/JOSA.47.000913](https://doi.org/10.1364/JOSA.47.000913) | The characteristic function `H` and how to compute it; its derivatives with respect to curvature, separation and index; the refocusing term; performance numbers for chromatic aberration, distortion and the boundary conditions; and a merit function combining them. Exact for meridian rays, approximate for skew. |
 | D. P. Feder, "Differentiation of ray-tracing equations with respect to construction parameters of rotationally symmetric optics," J. Opt. Soc. Am. **58**, 1494 (1968). [doi:10.1364/JOSA.58.001494](https://doi.org/10.1364/JOSA.58.001494) | The same derivatives without the skew-ray approximation, extended to conics and general surfaces of revolution. Supersedes the 1957 derivative equations; the 1957 definitions stand. |
 
-## Why implement Feder's trace
+This project started out as an experiment to see if we could implement the methods
+described by Feder, and get results that are comparable to the existing implementation in RayOptics.
+We started out not knowing the answer, but I am pleased to report that the results are good.
 
-The 1968 derivative recursion is written in Feder's own intermediate quantities and his
-conic-plus-deformation surface form. Applied to another trace it has to be re-derived
-against that trace's refraction and transfer equations, and then kept in step with them.
-Implementing his trace removes that problem entirely: his derivative equations then apply
-verbatim, and the pairing of trace and derivative is the one the papers verify.
+We have implemented a new backend in the Optimizer that uses the analytical derivatives 
+as described in [ANALYTICAL_EQUATIONS.md](ANALYTICAL_EQUATIONS.md).
 
-It also removes the licensing and provenance problem. `RayTrace` and `EvenPolynomial` carry
-upstream headers; a parallel Feder implementation is new Beam42 code that touches no ported
-file.
+Results from our testing is documented in [ANALYTICAL_RESULTS.md](ANALYTICAL_RESULTS.md).
 
-The precedent exists in this repository's history: the archived `jfotoptix` module
-implemented Feder's aspheric intersection — trace to the osculating sphere, then iterate
-onto the asphere through tangent planes — with the equations referenced in the comments.
+This work was done with the help of Claude and Codex.
 
-## What the papers define
+* Claude did the initial design and feasibility
+* Codex extracted all the formulas from the original papers.
+* Claude implemented the ray tracing, OPD/wave aberration and derivatives.
+* Codex implemented the Optimizer backend, fixed defects and implemented 
+  extensions required for geometric MTF and contrast optimization.
+* We primarily used Claude Opus 5 and Codex Sol 6.2.
+
+## Limitations
+
+* We do not yet support Radial Polynomial aspheres, nor do we support Even Polynomials which have an
+  A2 term. These are not covered by Feder and require extensions. The more popular Even Polynomial 
+  aspheres are supported.
+* Ray aiming is not covered here, we rely on ray aiming computed by RayOptics.
+* Feder's paper computes wave aberrations and its derivatives against an infinite reference sphere.
+  Feder provides equations to convert wave aberrations to finite reference sphere but leaves out the
+  derivatives. We compute the derivatives. Reference sphere and chief ray aiming comes from
+  RayOptics.
+
+## Summary of Results
+
+* Ray tracing and computation of wave aberrations (after adjustment to finite object distance) shows
+  very good agreement with RayOptics computation. 
+* We also verified that the optimization backend produces comparable results; the analytical backend
+  is faster to compute as expected.
+
+### Traceability
+
+Every step in the package names the paper and the equation it implements, in the form the
+*Equations* section uses. Where the implementation departs from the printed form, the
+departure is stated at the point it occurs rather than left to be inferred. The known
+departures:
+
+- the axis swap, Feder's `x` to our `z`, done once in `FederSystem.fromModel`;
+- 1968 Eq. (1.3) evaluated as `c*u/(1 + l)` rather than `(1 - l)/(c*K)`, which the paper
+  gives as the same quantity but which divides by `c*K`;
+- `K = cc + 1` at the prescription boundary, in `FederSurface.ofConicConstant`;
+- 1951 Eq. (10) generalised from its spherical form to `x - f - A = 0`, which is 1968
+  Eq. (2.2), so that the check applies to a deformed surface as well.
+
+## Ray tracing using Feder's equations
+
+We implement new ray tracing functions as described by Feder because the derivatives 
+can then be computed as described.
+
+## Overview of Feder's Definitions
 
 ### The trace (1951)
 
@@ -88,16 +97,6 @@ Feder's indexing, where `t_0` belongs to the transfer from surface 0 to surface 
 The only frame change is the axis: Feder's optical axis is `x`, ray-optics' is `z`. The
 `feder` package uses Feder's axes throughout so the code reads as the paper does, and the
 swap happens once, in `FederSystem.fromModel`.
-
-**An earlier version of this section said the opposite** — that the per-surface frame means
-`t = 0` in the transfer equations, with the separation moved into an external transform and
-the thickness derivative taken there. That is the arrangement the archived `jfotoptix`
-code used, because its surrounding framework supported tilts and decentres and so
-transformed each ray into the surface frame before calling the intersection routine. It is a
-legitimate decomposition, but it is not Feder's, and with a centred system there is no
-reason for it: setting `t = 0` would be the departure from print, not the default. It would
-also relocate `dPi/dt = N*X0` and Table II's `t_0` column away from the equations they are
-written against, which is a needless way to introduce an error.
 
 ### The characteristic function (1957)
 
@@ -436,20 +435,6 @@ not the bundle.
   instead of retained, trading three doubles per ray per surface for a cross product. Decide
   by measurement, not in advance.
 
-### Licence boundary
-
-The project's BeamFour-derived module, `beam42/`, holds its ray data as
-`dRays[kray][jsurf][iattrib]` with attribute opcodes and parallel `isRayOK[]`-style masks.
-**That module is GPL-2.0 only**, which is why it is segregated from the rest of the project,
-and the `feder` package is GPL-3.
-
-The general technique — parallel primitive arrays instead of objects — is not anyone's
-property and is adopted freely. What must not happen is porting or transliterating code from
-`beam42/`, or reproducing its attribute-opcode scheme and array shapes as a design to be
-copied. The layout above is derived from what Feder's equations carry, which is why it is
-indexed by named attribute rather than by opcode. If a question arises that seems to want an
-answer from `beam42/`, it wants the author's decision first.
-
 ## Scope
 
 This work is additive and Beam42's own: no ported file under `rayoptics/` is to be modified
@@ -481,20 +466,6 @@ the index on each side as a plain number. Building that on the upstream `Interfa
 index, diffractive surfaces, and any surface type beyond spherical and the conic-plus-even-
 deformation asphere. A photographic lens of the kind in the primary test case needs none of
 them, and the symmetry is what makes Feder's equations and his derivatives valid.
-
-### Traceability
-
-Every step in the package names the paper and the equation it implements, in the form the
-*Equations* section uses. Where the implementation departs from the printed form, the
-departure is stated at the point it occurs rather than left to be inferred. The known
-departures:
-
-- the axis swap, Feder's `x` to our `z`, done once in `FederSystem.fromModel`;
-- 1968 Eq. (1.3) evaluated as `c*u/(1 + l)` rather than `(1 - l)/(c*K)`, which the paper
-  gives as the same quantity but which divides by `c*K`;
-- `K = cc + 1` at the prescription boundary, in `FederSurface.ofConicConstant`;
-- 1951 Eq. (10) generalised from its spherical form to `x - f - A = 0`, which is 1968
-  Eq. (2.2), so that the check applies to a deformed surface as well.
 
 ## How to use it, as it stands
 

@@ -2,7 +2,6 @@ package org.redukti.rayoptics.upstream;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
-import org.redukti.feder.FederOpdFan;
 import org.redukti.rayoptics.elem.profiles.EvenPolynomial;
 import org.redukti.rayoptics.elem.profiles.RadialPolynomial;
 import org.redukti.rayoptics.analysis.TransverseRayAberrationAnalysis;

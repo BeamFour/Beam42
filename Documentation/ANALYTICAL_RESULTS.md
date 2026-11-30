@@ -617,7 +617,8 @@ This was first derived here as a second-order correction, `s^2/(2 D)` subtracted
 the measurements above are unchanged by the switch, and the assertions did not move. Two
 reasons to keep Feder's anyway: it is exact rather than truncated at `s^4/D^3`, and it is
 conditioned for exactly this case. Computing `L_-1` from its own definition — the object
-to start-point path, less the principal ray's — returns zero on axis at `D = 1e10` mm,
+to start-point distance, less the distance to the launch-plane origin — returns zero
+on axis at `D = 1e10` mm,
 because the two lengths agree to more digits than a double carries, while the rationalized
 form of Eq. (1.32) returns the correct `4.5e-8` mm. Published form, published reason.
 
@@ -691,7 +692,7 @@ subset.
 ### The assertions
 
 `JavaTestWriter` emits a `feder_opd_fans` method alongside `aberration_fans`, asserting the
-same OPD literals against `FederOpdFan.opd`. Three of the five lenses carry it, 126
+same OPD literals against `FederOpdComparison.evaluate`. Three of the five lenses carry it, 126
 assertions each; the Canon and the Sigma carry a comment naming the surfaces that put them
 outside Feder's form. Only the reference wavelength is asserted, because `trace_fan` centres
 every wavelength's sphere on the central one's image point, which is not the chief ray's own
@@ -703,8 +704,11 @@ is loose against the measured `1e-9`, but it is not slack. Replacing the finite-
 term with Eq. (47)'s plane form fails all three lenses at the first assertion, by the
 predicted sag: on the Nikkor `2.9030674` against `2.9029893`, a difference of `7.8e-5`.
 
-`FederOpdFan` is what the tests call, and it takes the launches and reference sphere from the
-`eval_opd_fan` that produced the fan, so it has to be called straight after one.
+The test helper takes launches from the supplied fan and receives the reference-band chief ray
+and sphere explicitly. `referenceGeometry` recovers that pair even when the fan trace leaves
+another wavelength on the field. The comparison requires zero defocus and a meridional field.
+The multiband regression puts the reference wavelength first and checks its off-axis
+fan against RayOptics within `1e-8` waves after the last band has been traced.
 
 Regenerating is `generate_upstream_test.sh` with
 `--only-d-line --dont-use-glass-types --vig-type set-vig`. Note that the Sigma 14-24 is

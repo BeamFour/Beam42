@@ -356,8 +356,9 @@ identical: the numerator becomes `2*beta*y0`, the denominator `2*(1 + beta^2)^(1
 the quotient is `y0*Y0`, which is Eq. (45). Eq. (1.31) carries a `z0*Z0` term that Eq. (45)
 does not, because `Z0` vanishes with `alpha`.
 
-`L_-1` is the optical path from the object point to this ray's start point, less the
-principal ray's — the constant that cancels in `H`. Verified against that definition
+`L_-1` is the geometric distance from the object point to this ray's start point, less
+the distance from the object to the launch-plane origin. That constant cancels in `H`.
+Verified against that definition
 directly: at an object distance of 1e3 mm the two agree to 1e-14 relative.
 
 The rationalized denominator is the point of the form, not a tidying. At an object distance

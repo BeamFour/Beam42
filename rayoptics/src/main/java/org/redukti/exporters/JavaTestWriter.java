@@ -82,7 +82,6 @@ public class JavaTestWriter {
         sb.append("package ").append(package_name).append(";\n\n")
           .append("import org.junit.jupiter.api.Assertions;\n")
           .append("import org.junit.jupiter.api.Test;\n")
-          .append("import org.redukti.feder.FederOpdFan;\n")
           .append("import org.redukti.rayoptics.elem.profiles.EvenPolynomial;\n")
           .append("import org.redukti.rayoptics.elem.profiles.RadialPolynomial;\n")
           .append("import org.redukti.rayoptics.analysis.TransverseRayAberrationAnalysis;\n")
@@ -294,7 +293,7 @@ public class JavaTestWriter {
      * <p>
      * The reference values were captured from upstream ray-optics, so this measures the
      * Feder implementation against something independent of it rather than against our own
-     * OPD code. {@link org.redukti.feder.FederOpdFan} reuses the launches and reference
+     * OPD code. {@code FederOpdComparison} reuses the launches and reference
      * sphere ray-optics aimed, so what the two can differ by is the wave aberration
      * calculation alone.
      * <p>
@@ -354,8 +353,8 @@ public class JavaTestWriter {
               .append(", ").append(xy).append(", ").append(fan.getValue().size())
               .append(", false, options).fans.get(").append(reference_wavelength).append(");\n")
               .append("        var feder").append(tag)
-              .append(" = FederOpdFan.opd(opm, ").append(fi).append(", opd").append(tag)
-              .append(", coefs);\n")
+              .append(" = FederOpdComparison.evaluate(opm, opd").append(tag)
+              .append(", FederOpdComparison.referenceGeometry(opm, ").append(fi).append("), coefs);\n")
               .append("        Assertions.assertEquals(").append(fan.getValue().size())
               .append(", feder").append(tag).append(".length, \"feder fan ")
               .append(fan.getKey()).append(" ray count\");\n");

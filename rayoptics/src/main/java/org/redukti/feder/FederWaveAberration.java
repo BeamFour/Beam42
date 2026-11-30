@@ -66,8 +66,9 @@ public final class FederWaveAberration {
      * tangent. {@code L_-1} replaces {@code p0'} in the path sum: Eq. (1.32) writes
      * {@code Sigma = N0*L_-1 + sum N_K*L_K}.
      *
-     * <p>{@code L_-1} is the optical path from the object point to this ray's start point,
-     * less the principal ray's, which is the constant that cancels in {@link #h}. What
+     * <p>{@code L_-1} is the geometric distance from the object point to this ray's start
+     * point, less the distance to the launch-plane origin. The latter is a constant
+     * that cancels in {@link #h}. What
      * Eq. (1.32) buys over computing that difference directly is conditioning: at an object
      * distance of {@code 1e10} mm the two path lengths agree to more digits than a double
      * carries, so differencing them on axis returns zero where the rationalized form

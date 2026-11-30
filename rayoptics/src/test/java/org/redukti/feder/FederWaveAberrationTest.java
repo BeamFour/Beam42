@@ -177,7 +177,7 @@ public class FederWaveAberrationTest {
 
     /**
      * {@code L_-1} of 1957 Eq. (1.32) is the optical path from the object point to each
-     * ray's start point, less the principal ray's.
+     * ray's start point, less the distance from the object to the launch-plane origin.
      *
      * <p>Checked against that definition directly, at an object distance where computing it
      * that way is still well conditioned. At the 1e10 mm a model uses for infinity it is
@@ -197,12 +197,12 @@ public class FederWaveAberrationTest {
                 rays.set(i, 0.0, starts[i][0], starts[i][1],
                         distance / length, dy / length, dz / length);
             }
-            double[] terms = FederWaveAberration.startTerms(rays, 0, distance);
-            double principal = Math.hypot(distance, height);
+            double[] terms = FederWaveAberration.startTerms(rays, 1, distance);
+            double originDistance = Math.hypot(distance, height);
             for (int i = 0; i < starts.length; i++) {
                 double expected = Math.sqrt(distance * distance
                         + Math.pow(starts[i][0] - height, 2)
-                        + starts[i][1] * starts[i][1]) - principal;
+                        + starts[i][1] * starts[i][1]) - originDistance;
                 assertEquals(expected, terms[i], 1.0e-10,
                         "object height " + height + ", ray " + i);
             }

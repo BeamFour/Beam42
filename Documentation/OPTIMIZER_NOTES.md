@@ -1399,6 +1399,38 @@ including its sign and direction. This can give the solver more information abou
 to reduce the optical error. It does not guarantee a better final design, and neither
 form preserves the starting geometry without suitable constraints.
 
+## New Analytic Backend
+
+Use `--optimize <n> --optimize-backend feder` to select the analytic backend
+for a supported numbered trial. Feder supports single-configuration
+geometric MTF trials with EFL and f-number anchors and geometry penalties.
+It holds ray launches and aperture membership fixed during the solve and
+reports the weighted sum of squared residuals on those launches. 
+RayOptics is the default backend.
+
+Feder also supports contrast trials, including optional centering and contrast balance,
+in configuration 0. It captures the trial's shears, ray launches,
+quadrature weights, launch optical path terms, and reference spheres once.
+The launch terms use the axial distance from the traced object point to
+the launch plane, accounting for RayOptics' wide-angle object placement.
+The analytic solve holds
+these fixed. Each wavelength's sphere uses the common reference-image
+centre and its own radius. The usual RayOptics report is evaluated
+after the solve.
+
+The numbered trial supplies the Feder solve grid. To reproduce the
+Noct Nikkor Trial 6 standalone benchmark, add this line to `[trial 6]`:
+
+```text
+goal spot sampling gaussian 12 24
+```
+
+The standalone benchmark uses 12 rings and 24 spokes. A trial without
+a sampling line uses the standard 14-ring, 20-spoke grid. Compare solve
+merits using the same grid and the same residuals. The LensTool2 report
+evaluates the written prescription with its own reporting settings.
+
+
 ## Implementation notes
 
 - `OptimizationTrial.read(text, n, useGlassTypes)` reads `[trial n]` into an

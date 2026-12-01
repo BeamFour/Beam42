@@ -116,12 +116,9 @@ H = Sigma_p - Sigma + N'*[(y' - y_p')*Y' + z'*Z']
 with `Sigma` the optical path along the ray, `Sigma_p` the same along the principal ray,
 primes denoting the focal plane, and `(Y', Z')` the transverse direction cosines.
 
-Two properties matter for us. By Hamilton's theorem, Eq. (7), `dH/dy' = N'(y' - y_p')` and
-`dH/dz' = N'z'` — the derivatives of `H` are the lateral ray aberrations, so the wave and
-geometric pictures come out of one computation. And the focal plane is fixed by a stated
-rule: the **Par ray** is the axial ray entering the pupil at one-half the full aperture, the
-Par focal plane is where it crosses the axis, and `H` is computed with `l' = 0` there. Using
-the Par ray consistently avoids tracing paraxial rays at all.
+Equation (7) relates the derivatives of `H` to the transverse ray
+aberrations. The published Par focal-plane rule is described under
+[Paraxial calculations](#paraxial-calculations).
 
 ### The derivatives (1957, 1968)
 
@@ -149,14 +146,14 @@ perturbed trace. With `W01 = N0*X0 - N1*X1` and `X` the direction cosine along t
 paper's per-parameter expressions are all one rule:
 
 ```
-dPi/dp = W01 * d(sag)/dp      at u = x^2 + y^2 of the intersection
+dPi/dp = W01 * d(sag)/dp      at u = y^2 + z^2 of the intersection
 ```
 
 **The ray perturbation recursion** (Sections II–IV, VI-A/B) is the work. A recursion
 propagated surface by surface, exactly as a ray is traced, yielding `dy'/dp`, `dz'/dp`,
 `dY'/dp`, `dZ'/dp`. Everything that is not a pure path derivative depends on it.
 
-### The merit function
+## The merit function
 
 The Feder backend uses the ray and optical path derivatives from the papers in
 a weighted least-squares solve. Each residual is the goal value minus its
@@ -168,18 +165,9 @@ holds launch positions and directions, sample membership, and weights fixed.
 Contrast also holds the shears and reference spheres fixed. See
 [OPTIMIZER.md](OPTIMIZER.md) for trial settings.
 
-## Where Feder and Beam42 differ
-
-| | Feder | Beam42 |
-| --- | --- | --- |
-| Reference sphere | Infinite radius, centred on the principal ray's focal-plane intersection | Finite radius, by the equally-inclined-chord construction ([OPD.md](OPD.md)) |
-| Focal plane | Par ray, at half the full aperture | Paraxial image plane plus an explicit defocus |
-| Chromatic | Conrady D−d on meridian rays | Every wavelength traced, weighted ([OPTIMIZER.md](OPTIMIZER.md)) |
-| Pupil sampling | Rays chosen by the designer | Gaussian quadrature with vignetting weights ([GAUSSIAN_QUADRATURE.md](GAUSSIAN_QUADRATURE.md)) |
-
-**Decision: `H` is implemented as published**, on the infinite sphere, with the Par focal
-plane. We support adjusting it to the finite reference sphere; this is necessary for comparing it to
-the OPD computed by RayOptics.
+Beam43 uses wavelength-weighted ray traces and the finite reference sphere
+for contrast. The [OPD notes](OPD.md) describe the sphere construction, and
+the [quadrature notes](GAUSSIAN_QUADRATURE.md) describe pupil sampling.
 
 ## Paraxial calculations
 
@@ -191,26 +179,9 @@ that ray for his focal-length performance measure. Both calculations use
 the real-ray trace.
 
 **Beam43's implementation.** RayOptics supplies the starting paraxial pupil
-data and aims the chief rays through the stop centre. Beam43 projects the
-resulting launches onto its launch plane and holds them fixed during the
-solve. For effective focal length and f-number goals, the optimizer uses
-Beam43's `FederParaxial` trace to compute the first-order values and their
-analytic derivatives for each trial geometry.
-
-## What Feder does not cover
-
-Rotationally symmetric systems of spherical, conic and even-deformation surfaces, with the
-object at a finite distance or at infinity (1957 Appendix I). That matches our prescriptions
-with one exception: the deformation series starts at `r^4`, so an asphere with an `r^2` term
-is outside it. The primary test case and the Otus are unaffected; the Canon EF 50mm f/1.0L
-family in `Examples/` is not. Not covered, and not needed: tilts and decentres, gradient
-index, diffractive surfaces.
-
-Also not covered, and ours: the aperture and vignetting model, the pupil sampling, glass
-catalogs and dispersion beyond an index per wavelength, and the MTF itself. Feder stops at
-`H` and the performance numbers. An MTF goal on top of his aberrations is the geometric
-real-OTF route of [HESHMATY_MANESH_METHOD.md](HESHMATY_MANESH_METHOD.md), which is a
-function of the transverse intercepts and so is served by the same derivatives.
+data and aims the chief rays through the stop centre. Beam43's `FederParaxial`
+trace computes effective focal length, f-number, and their analytic
+derivatives for each trial geometry.
 
 ## Variables
 
@@ -236,140 +207,32 @@ glass indices and exposes the geometry variables above.
 
 A numbered LensTool2 trial uses geometric MTF or contrast as its image-quality
 goal. The Java API also provides weighted spot RMS about a centroid and
-signed ray-intercept differences. See [ANALYTICAL_EQUATIONS.md](ANALYTICAL_EQUATIONS.md)
-for the derivative formulas and [ANALYTICAL_RESULTS.md](ANALYTICAL_RESULTS.md)
-for validation.
+signed ray-intercept differences.
 
 ## Verification method
 
-Three independent references, which is more than usual and should be used:
-
-1. **Feder's own checks**, built into the 1951 trace equations and asserted in the
-   implementation.
-2. **The existing trace**, through the primary test case above. Feder's intercepts for the
-   same ray must agree with the nine upstream-verified traces to trace tolerance. This
-   validates the new trace before any derivative is attempted.
-3. **The finite-difference Jacobian**, which is the reference for every analytic
-   derivative, exactly as Feder validated his own.
-
-Correctness of a derivative is established by the *scaling* of its discrepancy with step
-size, not by the magnitude at one step. A correct derivative differs from the central
-difference by rounding, which grows as the step shrinks; an incorrect one differs by a
-step-independent amount. Report every new derivative as a step sweep, as the table above is.
+Validation uses Feder's internal trace checks, ray and OPD comparisons
+with RayOptics, and finite differences of the analytic derivatives.
+[ANALYTICAL_RESULTS.md](ANALYTICAL_RESULTS.md) records the comparisons,
+including the shared-launch wide-angle OPD regression and optimizer trials.
 
 ## Data layout
 
-No per-ray or per-segment objects. Rays are held as parallel primitive arrays, one array
-per attribute, indexed by ray.
+The trace stores each ray attribute in a separate primitive array at each
+surface. The backward derivative pass uses the retained intercepts,
+directions, and other trace intermediates to build the cumulative matrices
+of 1968 Eq. (6.8) without tracing again. A per-ray validity flag identifies
+failed traces.
 
-### Why, specifically
+## Java API
 
-The usual argument is allocation, and that applies — `RayPkg` plus a `RaySeg` per surface
-means 31 objects per ray on the primary test case, and the Jacobian traces tens of thousands
-of rays per iteration. But there is a second reason particular to this work:
-**the derivative recursion needs the trace intermediates at every surface, after the trace
-has finished.**
-
-Eq. (6.8) builds the cumulative matrices from the image end backwards,
-`C_i' = C_(i+1)*T_i` and `C_i = C_i'*R_i`, and Table I writes the elements of `T_i` and `R_i`
-in terms of `eps`, `alpha`, `xi`, `xi'`, `g`, `F`, `G`, `X1`, `y1` and `z1` at that surface.
-So the forward trace must *retain* those per surface rather than discard them, or the
-backward pass pays for a second trace. That is around twenty doubles per ray per surface,
-which is exactly the case where an object per segment is the wrong shape and a flat array is
-the right one.
-
-### The shape
-
-Per surface, a set of `double[nRays]` arrays — position, direction, unit normal, `alpha`,
-`xi`, `xi'`, `g`, `L`, `u`, `l`, `f`, `F`, `G` — rather than a three-dimensional array or a
-single flat block with computed offsets. Two reasons:
-
-- **Traceability.** `y1[k] = y0[k] + L0[k]*Y0[k]` reads as Eq. (1.11). The same line written
-  against a flat block with an attribute opcode and index arithmetic does not, and the
-  requirement that every step be checkable against the printed page outranks a marginal
-  cache gain.
-- **Vectorisation.** With the inner loop over rays at a fixed surface, the surface's
-  constants — `c`, `K`, the coefficients, the indices — are loop invariant, and the loop
-  body is straight-line arithmetic over `double[]`, which the JIT can vectorise. The
-  opposite nesting cannot.
-
-**Block over rays.** Retaining twenty doubles per ray per surface for 30 surfaces and 15,000
-rays is roughly 70 MB, which is pointless when rays are independent. Process them in blocks
-of a few hundred so the working set stays cache-resident and memory is bounded by the block,
-not the bundle.
-
-### Open questions on the layout
-
-- **The deformation iteration.** Eqs. (1.12)–(1.21) iterate per ray with a data-dependent
-  count. Surface-at-a-time processing then either runs every ray to the worst-case count —
-  cheap enough, since the paper reports about four iterations — or carries a mask. Not yet
-  decided; measure before choosing.
-- **Failed rays.** A missed surface or total internal reflection must not corrupt the other
-  lanes. A validity mask per ray, with failed lanes computing unused values, is the
-  straightforward answer, and it also gives the Jacobian the per-ray validity it already
-  needs.
-- **What not to store.** `alpha` is `eps x Q` and could be recomputed in the backward pass
-  instead of retained, trading three doubles per ray per surface for a cross product. Decide
-  by measurement, not in advance.
-
-## Scope
-
-This work is additive and Beam42's own: no ported file under `rayoptics/` is to be modified
-to accommodate it, and the finite-difference Jacobian stays as the default and as the
-reference for every analytic quantity. Anything added here has to be back-ported to the C++
-port in the usual way.
-
-### Package
-
-`org.redukti.feder`, parallel to `org.redukti.rayoptics`.
-
-### What is reused, and what is new
-
-**Reused as is.** `Prescription` and `SurfaceType` ([org.redukti.spec](../rayoptics/src/main/java/org/redukti/spec/Prescription.java))
-are Beam42's own and carry the prescription, the surface list, the aspheric data and the
-glass names. `Glass` and `Medium` are *ported* — they carry the upstream header — so the
-`feder` package may call them but must not change them. The dependency is narrow: an index
-at a wavelength, one `double` per medium per wavelength, resolved once before a trace.
-
-**New in `feder`.** Its own surfaces and sequence, independent of
-`org.redukti.rayoptics.elem` and `seq`. The reason is not avoidance of the upstream types
-but that Feder's trace needs different state: curvature and conic rather than a profile
-object, the deformation coefficients as his `A(j)`, the per-surface frame separation, and
-the index on each side as a plain number. Building that on the upstream `Interface` and
-`Gap` would mean either adapting them or working around them.
-
-**Deliberately absent.** Decentres and tilts, non-rotationally-symmetric surfaces, gradient
-index, diffractive surfaces, and any surface type beyond spherical and the conic-plus-even-
-deformation asphere. A photographic lens of the kind in the primary test case needs none of
-them, and the symmetry is what makes Feder's equations and his derivatives valid.
-
-## How to use it, as it stands
-
-**Inputs.** The prescription is not sufficient on its own. Three things are needed:
-
-1. **A system.** `FederSystem.fromModel(model, wavelength, start, coefficients)` takes a
-   ray-optics `OpticalModel`, one wavelength, the distance from the start plane to the first
-   surface, and the deformation coefficients per surface — the last because
-   `EvenPolynomial.coefs` is not reachable from outside its own package. The shape of every
-   surface is checked against the model's profile. A system can equally be built by hand
-   from `FederSurface`, which needs no model at all.
-2. **Ray launches**, as a position on the start plane and a direction. For an object at
-   infinity the direction is common to a field and the position is the pupil coordinate.
-   Nothing in the package computes these.
-3. **Two rays that have to be identified in advance.** The **principal ray** must be lane 0
-   for `H`, and must lie in the meridian, since Eq. (6.10) assumes `z_P' = 0`. Finding it
-   means aiming at the stop centre, which the papers do not supply. The **Par ray** is the
-   axial ray at half the semi-aperture, which needs the pupil radius.
-
-So in practice the inputs are the prescription, a wavelength, and — from the paraxial solve
-— the entrance pupil position and radius and the chief-ray aim. `fod.enp_dist`,
-`fod.enp_radius` and `Field.aim_info` supply all three.
-
-**There is no launch layer yet.** Every probe bridges by tracing the ray with our own
-`Trace.trace_safe`, taking its intercept on the first surface and walking back to the start
-plane. That is deliberate for validation — it guarantees the two implementations see the
-same ray — but it is not how the package would be used in anger, and it is the clearest
-gap in usability.
+Construct a `FederSystem` from `FederSurface` values or call
+`FederSystem.fromModel(model, wavelength, start, coefficients)` for each
+wavelength. Supply each launch as a position and direction in Feder's
+coordinates, or capture it from a RayOptics trace using
+`RayLaunch.fromRayOptics` with the same launch-plane distance `start`.
+An `H` calculation also needs a meridional principal ray. Supply a Par ray
+when calculating the Par focal shift.
 
 **Outputs.**
 
@@ -383,37 +246,13 @@ gap in usability.
 
 `H` is in system units, so divide by the wavelength in those units for waves.
 
-## Fixed-launch Feder optimizer
-
-`org.redukti.feder.optim` provides the Java API used by the LensTool2 Feder backend.
-Frozen vignetting in the existing optimizer preserves
-the pupil remapping and, with SetPupil, the pupil value. The rebuilt model can
-still change the ray starts. The Feder optimizer holds each launch position and
-direction on its launch plane for the whole solve.
-
-Build the starting system with `FederSystem.fromModel`, trace the selected pupil
-samples once with the starting RayOptics model, and capture the resulting rays
-with `RayLaunch.fromRayOptics`. Supply the same launch-plane distance to both
-calls. Use the same baseline wavelength and choose the working image plane
-before building the optimizer. Launch indices identify the samples and their
-reference rays. A single solve can use launches from several fields.
-
-`FederVariable` identifies a surface parameter and its physical change per unit
-solver coordinate. Initial coordinates are zero offsets from the starting
-system. `FederGoal.SpotRms` measures weighted radius about the spot centroid.
-`FederGoal.RayAberration` measures a signed intercept difference from the
-selected reference ray along a Feder transverse axis. Targets use system
-units. RayOptics x maps to Feder z, and RayOptics y maps to Feder y.
-
+`FederVariable` sets the physical change per unit solver coordinate.
 `FederOptimizer.evaluate` returns weighted residuals and a column-major
-analytic Jacobian. `solve` uses MINPACK and returns the accepted Feder system,
-residuals, solver coordinates and status. The starting prescription is left
-intact. The image plane moves only if its preceding separation is a variable.
-A trial with a failed trace receives a penalty. The solve keeps the chosen
-sample set and does not recompute aperture clipping, aiming or vignetting.
-LensTool2 handles prescription writeback for numbered trials.
+analytic Jacobian. `solve` returns the accepted system, residuals,
+coordinates, and MINPACK status. LensTool2 handles prescription writeback
+for numbered trials.
 
-For the 14 mm example at field 0.700, the eleven aperture-passing rays from the
-3-ring, 4-spoke pattern gave a starting weighted RMS of 2.02079 micrometres in
-both traces. Varying only back focus reduced the fixed-launch RMS to 1.68263
-micrometres with a -0.005705 mm shift. MINPACK returned status 1.
+In the 14 mm example at field 0.700, varying back focus alone reduced
+weighted spot RMS from 2.02079 to 1.68263 micrometres on eleven fixed launches
+from a 3-ring, 4-spoke pattern. The back-focus shift was -0.005705 mm,
+and MINPACK returned status 1.

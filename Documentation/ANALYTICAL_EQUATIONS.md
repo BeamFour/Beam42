@@ -282,7 +282,7 @@ disappears — one of the reasons for preferring it.
 ### Optical path and H — 1957 §B, §C
 
 ```
-H = Sigma_p - Sigma + N'*[(y' - y_p')*Y' + z'*Z']              (8)   [transcribed]
+H = Sigma_p - Sigma + N'*[(y' - y_p')*Y' + z'*Z']              (8)
 ```
 
 with the equivalent defining form `H = lim (Sigma_p* - Sigma*)` as the reference sphere
@@ -329,7 +329,7 @@ sequence carries six quantities with no `z` or `Z`, which makes it the **meridia
 — the general equations above it retain both. The squared aperture radius propagates by
 `u1 = u0 + L0*(v0' + v1)` rather than from `z`, which is why `z` can be dropped.
 
-#### Finite object distance — 1957 Appendix I [transcribed]
+#### Finite object distance — 1957 Appendix I
 
 Eqs. (45) to (47) above are for an object at infinity. Appendix I gives the modifications
 for a finite object distance. `alpha^-1` is the **signed** object distance from the pupil
@@ -337,13 +337,13 @@ plane, so `alpha` is negative for a real object in front of it, and `beta = H0*a
 the field-angle tangent for object height `H0`.
 
 ```
-X0^-2 = 1 + (beta - alpha*y0)^2 + alpha^2*z0^2                       (1.30) [transcribed]
+X0^-2 = 1 + (beta - alpha*y0)^2 + alpha^2*z0^2                       (1.30)
 Y0    = (beta - alpha*y0)*X0
 Z0    = -alpha*z0*X0
 
-p0'   = y0*Y0 + z0*Z0                                                (1.31) [transcribed]
+p0'   = y0*Y0 + z0*Z0                                                (1.31)
 
-Sigma = N0*L_-1 + sum_{K=0..F} N_K*L_K                               (1.32) [transcribed]
+Sigma = N0*L_-1 + sum_{K=0..F} N_K*L_K                               (1.32)
 L_-1  = [2*beta*y0 - alpha*(y0^2 + z0^2)] / [X0^-1 + (1 + beta^2)^(1/2)]
 ```
 
@@ -378,10 +378,10 @@ makes the 1968 summary checkable, and `Sigma`, `H` and the path accumulation com
 Hamilton's theorem, which we are not using but which links the two pictures:
 
 ```
-dH/dy' = N'*(y' - y_p'),    dH/dz' = N'*z'                     (7)   [transcribed]
+dH/dy' = N'*(y' - y_p'),    dH/dz' = N'*z'                     (7)   
 ```
 
-### Derivatives of H — 1957 §§A–D [transcribed]
+### Derivatives of H — 1957 §§A–D
 
 ```
 dH = dSigma_p - dSigma + N'*[(y' - y_p')*dY' + z'*dZ']
@@ -657,7 +657,7 @@ rather than assumed away:
 The object distance is **not** a third such gap, though it was taken for one here at first.
 Eqs. (45) to (47) are stated for an object at infinity, but Feder gives the finite-object
 form in Appendix I, transcribed above as
-[Eqs. (1.30) to (1.32)](#finite-object-distance--1957-appendix-i-transcribed). It is exact
+[Eqs. (1.30) to (1.32)](#finite-object-distance--1957-appendix-i). It is exact
 and better conditioned than the second-order correction that stood here before it was
 found. That matters in practice because a model standing an infinite conjugate off as a
 large number — `1e10` mm, in ray-optics — does have a curved incoming wavefront, worth

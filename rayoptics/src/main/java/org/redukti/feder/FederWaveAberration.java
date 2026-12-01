@@ -101,20 +101,23 @@ public final class FederWaveAberration {
         double alpha = -1.0 / objectDistance;
         // beta from the principal ray, which is on the axis of the field by definition.
         double beta = rays.dirY[chief] / rays.dirX[chief] + alpha * rays.y[chief];
-        double principalRoot = Math.sqrt(1.0 + beta * beta);        // (1 + beta^2)^(1/2)
         double[] terms = new double[rays.size];
         for (int i = 0; i < rays.size; i++) {
             if (rays.x[i] != 0.0)
                 throw new IllegalArgumentException("ray " + i + " starts at x = "
                         + rays.x[i] + "; Appendix I's L_-1 is measured from the object to a "
                         + "start point on the plane, so x0 must be zero");
-            double y = rays.y[i], z = rays.z[i];
-            double tilt = beta - alpha * y;
-            double root = Math.sqrt(1.0 + tilt * tilt + alpha * alpha * z * z);   // X0^-1
-            terms[i] = (2.0 * beta * y - alpha * (y * y + z * z))
-                    / (root + principalRoot);
+            terms[i] = finiteObjectStartTerm(rays.y[i], rays.z[i], beta, alpha);
         }
         return terms;
+    }
+
+    /** Appendix I Eq. (1.32) at a point on the launch plane, with signed inverse distance `alpha`. */
+    public static double finiteObjectStartTerm(double y, double z, double beta, double alpha) {
+        double tilt = beta - alpha * y;
+        double root = Math.sqrt(1.0 + tilt * tilt + alpha * alpha * z * z);
+        return (2.0 * beta * y - alpha * (y * y + z * z))
+                / (root + Math.sqrt(1.0 + beta * beta));
     }
 
     /**

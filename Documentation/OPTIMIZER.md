@@ -10,7 +10,10 @@ RayOptics is the default backend.
 
 Feder also supports contrast trials, including optional centering and contrast balance,
 in configuration 0. It captures the trial's shears, ray launches,
-quadrature weights, and reference spheres once. The analytic solve holds
+quadrature weights, launch optical path terms, and reference spheres once.
+The launch terms use the axial distance from the traced object point to
+the launch plane, accounting for RayOptics' wide-angle object placement.
+The analytic solve holds
 these fixed. Each wavelength's sphere uses the common reference-image
 centre and its own radius. The usual RayOptics report is evaluated
 after the solve.

@@ -370,6 +370,12 @@ returns the correct 4.5e-8 mm.
 `beta` from the principal ray by inverting Eq. (1.30). The implementation requires
 `x0 = 0`, as Appendix I does.
 
+For RayOptics contrast optimization, Beam43 measures the axial distance
+from the traced object point to the launch plane and evaluates Eq. (1.32)
+for each captured launch. The object point can differ by field and
+wavelength. These geometric launch terms are fixed during the solve, so
+their derivatives with respect to the supported geometry variables are zero.
+
 The 1957 paper writes the index ratio as `nu`; 1951 writes it as `mu`. Same quantity.
 
 This block is superseded for implementation by 1968 §I-C, but it is the derivation that

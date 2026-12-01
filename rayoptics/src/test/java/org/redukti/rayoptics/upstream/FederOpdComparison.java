@@ -55,7 +55,7 @@ public final class FederOpdComparison {
             place(rays, i + 1, RayLaunch.fromRayOptics(pkg, LAUNCH_DISTANCE));
         }
 
-        double objectDistance = model.seq_model.gaps.get(0).thi - LAUNCH_DISTANCE;
+        double objectDistance = RayLaunch.objectDistance(model, chief, LAUNCH_DISTANCE);
         double[] starts = FederWaveAberration.startTerms(rays, 0, objectDistance);
         var records = system.trace(rays);
         double imageIndex = FederWaveAberration.imageIndex(system);

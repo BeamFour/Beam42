@@ -728,9 +728,10 @@ At the outer field, Java RayOptics and Feder both differ from Python upstream
 by up to about 1.7e-6 waves. The fixture uses a scaled tolerance of 2e-6 for
 those upstream OPD checks and 5e-6 for outer-field ray y and z intercepts.
 The shared-launch comparison with Java RayOptics uses the same reference
-sphere. The maximum absolute OPD differences were 7.63e-10 waves on axis,
+sphere. Before correcting the object distance, the maximum absolute OPD
+differences were 7.63e-10 waves on axis,
 5.60e-7 waves at field fraction 0.707, and 9.91e-7 waves at full field.
-The test uses absolute tolerances of 1e-8 waves on axis and 1e-6 waves off axis.
+The test now uses an absolute tolerance of 1e-8 waves for all six fans.
 
 For the full-field sagittal sample at pupil `-1`, the signed Feder minus
 Java RayOptics difference at the nominal object distance of `1e10` mm was
@@ -746,6 +747,22 @@ object-side differences of approximately `9.88e-6`, `9.88e-8`, and
 the first vertex changed the total difference at `1e10` mm by
 `1.3e-10` waves. The sweep localizes the discrepancy to object-side
 handling of the finite stand-in for infinity.
+
+For wide-angle fields treated as infinite, RayOptics rotates the finite
+object point about the entrance pupil into the incident direction. The
+nominal object gap therefore differs from the axial distance to that
+rotated point. In a diagnostic run at `1e10` mm, using
+`objectGap * chief.dirX() - launchDistance` in Feder's finite launch term
+reduced the maximum shared-launch OPD difference from `5.60e-7` to
+`2.82e-9` waves at field fraction 0.707 and from `9.91e-7` to
+`2.37e-9` waves at full field. Both orientations were included.
+The on-axis maximum stayed at `7.63e-10` waves. This projected distance
+is an approximation for the large nominal gap used in this fixture.
+
+The comparison now transforms the traced chief-ray object point into the
+first surface's frame and measures its axial distance to Feder's launch
+plane. This supplies the object distance used by the trace directly,
+including the wide-angle shift.
 
 ## Fixed-launch optimizer: Noctilux Trial 3
 
@@ -1344,6 +1361,10 @@ and paraxial penalties were active in the solve.
 
 Pass `solve` to the probe for this comparison. LensTool2 can run the
 trial with `--optimize 1 --optimize-backend feder`.
+
+With the finite-object launch terms enabled in the optimizer, the starting
+contrast SSE was 8741.85582498 in Feder and 8741.85582496 in RayOptics.
+The fixed-launch solve reached 0.23794858 with MINPACK status 1.
 
 ## Leica 75 mm f/2 Mandler, Trial 1 contrast balance
 

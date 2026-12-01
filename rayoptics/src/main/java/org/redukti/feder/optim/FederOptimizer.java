@@ -39,11 +39,19 @@ public final class FederOptimizer {
     }
 
     /** One index set and its fixed launches. All wavelength blocks share the same geometry. */
-    public record Wavelength(FederSystem system, List<RayLaunch> launches) {
+    public record Wavelength(FederSystem system, List<RayLaunch> launches, List<Double> startTerms) {
+        public Wavelength(FederSystem system, List<RayLaunch> launches) {
+            this(system, launches, List.of());
+        }
+
         public Wavelength {
             launches = List.copyOf(launches);
+            startTerms = List.copyOf(startTerms);
             if (launches.isEmpty())
                 throw new IllegalArgumentException("each wavelength requires fixed launches");
+            if (!startTerms.isEmpty() && (startTerms.size() != launches.size()
+                    || startTerms.stream().anyMatch(term -> !Double.isFinite(term))))
+                throw new IllegalArgumentException("provide one finite start term per launch");
         }
     }
 
@@ -74,7 +82,7 @@ public final class FederOptimizer {
                           List<FederGoal> goals, List<FederRadialClearance> clearances,
                           List<ContrastCentering> contrastCentering) {
         this.wavelengths = wavelengths.stream()
-                .map(w -> new Wavelength(copySystem(w.system()), w.launches())).toList();
+                .map(w -> new Wavelength(copySystem(w.system()), w.launches(), w.startTerms())).toList();
         rayCount = this.wavelengths.stream().mapToInt(w -> w.launches().size()).sum();
         this.variables = List.copyOf(variables);
         this.goals = List.copyOf(goals);
@@ -314,7 +322,12 @@ public final class FederOptimizer {
             var rays = new FederRays(launches.size());
             for (int i = 0; i < rays.size; i++)
                 launches.get(i).place(rays, i);
-            double[] paths = contrast ? FederWaveAberration.startTerms(rays) : null;
+            double[] paths = null;
+            if (contrast) {
+                var starts = wavelength.startTerms();
+                paths = starts.isEmpty() ? FederWaveAberration.startTerms(rays)
+                        : starts.stream().mapToDouble(Double::doubleValue).toArray();
+            }
             var records = system.trace(rays);
             for (int i = 0; i < rays.size; i++) {
                 if (!rays.valid[i] || !Double.isFinite(rays.y[i]) || !Double.isFinite(rays.z[i]))

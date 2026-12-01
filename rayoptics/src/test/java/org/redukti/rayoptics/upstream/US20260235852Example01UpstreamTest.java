@@ -4398,7 +4398,7 @@ public class US20260235852Example01UpstreamTest {
         var opdf1xy0 = WavefrontAberrationAnalysis.eval_opd_fan(opm, 1, 0, 21, false, options).fans.get(0);
         var federf1xy0 = FederOpdComparison.evaluate(opm, opdf1xy0, FederOpdComparison.referenceGeometry(opm, 1), coefs);
         Assertions.assertArrayEquals(opdf1xy0.fan_y.stream().mapToDouble(Double::doubleValue).toArray(),
-                federf1xy0, 1e-6, "same-launch OPD f1xy0");
+                federf1xy0, 1e-8, "same-launch OPD f1xy0");
         Assertions.assertEquals(21, federf1xy0.length, "feder fan 1.0 ray count");
         assertClose("feder.1.0.0.0.opd", 1.5579527660035473d, federf1xy0[0], 1.0e-6);
         assertClose("feder.1.0.0.1.opd", 0.8214407197295764d, federf1xy0[1], 1.0e-6);
@@ -4425,7 +4425,7 @@ public class US20260235852Example01UpstreamTest {
         var opdf1xy1 = WavefrontAberrationAnalysis.eval_opd_fan(opm, 1, 1, 21, false, options).fans.get(0);
         var federf1xy1 = FederOpdComparison.evaluate(opm, opdf1xy1, FederOpdComparison.referenceGeometry(opm, 1), coefs);
         Assertions.assertArrayEquals(opdf1xy1.fan_y.stream().mapToDouble(Double::doubleValue).toArray(),
-                federf1xy1, 1e-6, "same-launch OPD f1xy1");
+                federf1xy1, 1e-8, "same-launch OPD f1xy1");
         Assertions.assertEquals(21, federf1xy1.length, "feder fan 1.1 ray count");
         assertClose("feder.1.0.1.0.opd", -0.714206746931779d, federf1xy1[0], 1.0e-6);
         assertClose("feder.1.0.1.1.opd", -0.3776212632586331d, federf1xy1[1], 1.0e-6);
@@ -4452,7 +4452,7 @@ public class US20260235852Example01UpstreamTest {
         var opdf2xy0 = WavefrontAberrationAnalysis.eval_opd_fan(opm, 2, 0, 21, false, options).fans.get(0);
         var federf2xy0 = FederOpdComparison.evaluate(opm, opdf2xy0, FederOpdComparison.referenceGeometry(opm, 2), coefs);
         Assertions.assertArrayEquals(opdf2xy0.fan_y.stream().mapToDouble(Double::doubleValue).toArray(),
-                federf2xy0, 1e-6, "same-launch OPD f2xy0");
+                federf2xy0, 1e-8, "same-launch OPD f2xy0");
         Assertions.assertEquals(21, federf2xy0.length, "feder fan 2.0 ray count");
         assertClose("feder.2.0.0.0.opd", 0.5717819627766709d, federf2xy0[0], 1.0e-6);
         assertClose("feder.2.0.0.1.opd", 0.05188904277298638d, federf2xy0[1], 1.0e-6);
@@ -4479,7 +4479,7 @@ public class US20260235852Example01UpstreamTest {
         var opdf2xy1 = WavefrontAberrationAnalysis.eval_opd_fan(opm, 2, 1, 21, false, options).fans.get(0);
         var federf2xy1 = FederOpdComparison.evaluate(opm, opdf2xy1, FederOpdComparison.referenceGeometry(opm, 2), coefs);
         Assertions.assertArrayEquals(opdf2xy1.fan_y.stream().mapToDouble(Double::doubleValue).toArray(),
-                federf2xy1, 1e-6, "same-launch OPD f2xy1");
+                federf2xy1, 1e-8, "same-launch OPD f2xy1");
         Assertions.assertEquals(21, federf2xy1.length, "feder fan 2.1 ray count");
         assertClose("feder.2.0.1.0.opd", 1.1972654967956733d, federf2xy1[0], 1.0e-6);
         assertClose("feder.2.0.1.1.opd", 0.6772116923126376d, federf2xy1[1], 1.0e-6);

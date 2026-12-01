@@ -170,8 +170,11 @@ public final class FederOptimizationBackend {
         var wavelengths = Arrays.stream(prescription._wvls).boxed().sorted(Comparator.comparingDouble(
                 w -> Math.abs(w - model.seq_model.central_wavelength()))).toList();
         var launches = new ArrayList<List<RayLaunch>>();
-        for (double wavelength : wavelengths)
+        var startTerms = new ArrayList<List<Double>>();
+        for (double wavelength : wavelengths) {
             launches.add(new ArrayList<>());
+            startTerms.add(new ArrayList<>());
+        }
         var goals = new ArrayList<FederGoal>();
         var centering = new ArrayList<FederOptimizer.ContrastCentering>();
         var fields = Arrays.asList(model.optical_spec.fov.fields);
@@ -210,8 +213,14 @@ public final class FederOptimizationBackend {
                     throw new IllegalArgumentException("failed baseline contrast ray at field " + field.y
                             + ", wavelength " + wavelength + ", frequency " + curve.frequency);
                 var raysInBand = launches.get(band);
+                var startsInBand = startTerms.get(band);
+                var chief = field.chief_ray.chief_ray;
+                var chiefLaunch = RayLaunch.fromRayOptics(chief, LAUNCH_DISTANCE);
+                double objectDistance = RayLaunch.objectDistance(model, chief, LAUNCH_DISTANCE);
                 int reference = raysInBand.size();
-                raysInBand.add(RayLaunch.fromRayOptics(rays.reference(), LAUNCH_DISTANCE));
+                var referenceLaunch = RayLaunch.fromRayOptics(rays.reference(), LAUNCH_DISTANCE);
+                raysInBand.add(referenceLaunch);
+                startsInBand.add(referenceLaunch.startTerm(chiefLaunch, objectDistance));
                 var sphere = field.ref_sphere;
                 for (int axis = 0; axis < 2; axis++) {
                     double goalWeight = axis == 0 ? sagittal : tangential;
@@ -219,8 +228,10 @@ public final class FederOptimizationBackend {
                     boolean centerSample = referenceSamples && centerRows != null;
                     if (goalWeight == 0.0 && !centerSample) continue;
                     int partner = raysInBand.size();
-                    raysInBand.add(RayLaunch.fromRayOptics(
-                            axis == 0 ? rays.sagittal() : rays.tangential(), LAUNCH_DISTANCE));
+                    var partnerLaunch = RayLaunch.fromRayOptics(
+                            axis == 0 ? rays.sagittal() : rays.tangential(), LAUNCH_DISTANCE);
+                    raysInBand.add(partnerLaunch);
+                    startsInBand.add(partnerLaunch.startTerm(chiefLaunch, objectDistance));
                     double lambda = model.nm_to_sys_units(wavelength);
                     // Centering uses pupil weights even if the reference band has zero merit weight.
                     if (centerSample)
@@ -262,7 +273,7 @@ public final class FederOptimizationBackend {
         for (int i = 0; i < wavelengths.size(); i++) {
             var system = FederSystem.fromModel(model, wavelengths.get(i), LAUNCH_DISTANCE, coefficients);
             if (!launches.get(i).isEmpty()) {
-                bands.add(new FederOptimizer.Wavelength(system, launches.get(i)));
+                bands.add(new FederOptimizer.Wavelength(system, launches.get(i), startTerms.get(i)));
             } else {
                 // Keep the reference band and preserve wavelength-block indices for the goals.
                 var field = model.optical_spec.fov.fields[0];

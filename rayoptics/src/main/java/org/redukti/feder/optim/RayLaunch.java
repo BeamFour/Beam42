@@ -4,6 +4,8 @@
 package org.redukti.feder.optim;
 
 import org.redukti.feder.FederRays;
+import org.redukti.feder.FederWaveAberration;
+import org.redukti.rayoptics.optical.OpticalModel;
 import org.redukti.rayoptics.raytr.RayPkg;
 
 /** An immutable ray on Feder's launch plane, with x along the optical axis. */
@@ -34,6 +36,23 @@ public record RayLaunch(double y, double z, double dirX, double dirY,
         // The launch plane is the Feder x origin, so the axial coordinate is not carried.
         return new RayLaunch(intercept.y + along * incident.y,
                 intercept.x + along * incident.x, incident.z, incident.y, incident.x);
+    }
+
+    /** Axial distance from the traced object point to Feder's launch plane. */
+    public static double objectDistance(OpticalModel model, RayPkg trace, double launchDistance) {
+        // Wide-angle aiming can move the object point axially in the object frame.
+        var toFirstSurface = model.seq_model.lcl_tfrms.get(0);
+        var objectPoint = toFirstSurface.rt.multiply(trace.ray.get(0).p.minus(toFirstSurface.t));
+        return -objectPoint.z - launchDistance;
+    }
+
+    /** Fixed geometric path to this launch, relative to the incoming wavefront. */
+    public double startTerm(RayLaunch chief, double objectDistance) {
+        if (!Double.isFinite(objectDistance) || objectDistance <= 0.0)
+            return y * dirY + z * dirZ;
+        double alpha = -1.0 / objectDistance;
+        double beta = chief.dirY / chief.dirX + alpha * chief.y;
+        return FederWaveAberration.finiteObjectStartTerm(y, z, beta, alpha);
     }
 
     void place(FederRays rays, int lane) {

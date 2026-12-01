@@ -74,6 +74,27 @@ class FederOptimizerTest {
     }
 
     @Test
+    void contrastUsesCapturedLaunchPaths() {
+        var system = lens();
+        var launches = RAYS.subList(0, 2);
+        double lambda = 0.0005876;
+        var goal = new FederGoal.ContrastPair(0, 0, 1, 2.3, 0, 63, lambda, 1.0);
+        var variables = List.of(new FederVariable(new FederPerturbation.Curvature(1), 1e-3));
+        var baseline = new FederOptimizer(system, launches, variables, List.of(goal));
+        double shift = 0.001;
+        var starts = List.of(launches.get(0).startTerm(launches.get(0), Double.POSITIVE_INFINITY),
+                launches.get(1).startTerm(launches.get(0), Double.POSITIVE_INFINITY) + shift);
+        var corrected = new FederOptimizer(List.of(new FederOptimizer.Wavelength(system, launches, starts)),
+                variables, List.of(goal));
+        double[] x = {0.1};
+        var original = baseline.evaluate(x);
+        var actual = corrected.evaluate(x);
+        assertEquals(original.residuals()[0] - system.surfaces[0].n * shift / lambda,
+                actual.residuals()[0], 1e-10);
+        assertEquals(original.jacobian()[0], actual.jacobian()[0], 0.0);
+    }
+
+    @Test
     void weightedContrastJacobianMatchesDifferencesInBothBands() {
         var system = lens();
         var optimizer = new FederOptimizer(List.of(

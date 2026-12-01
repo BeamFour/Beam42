@@ -46,6 +46,13 @@ This work was done with the help of Claude and Codex.
 * We also verified that the optimization backend produces comparable results; the analytical backend
   is faster to compute as expected.
 
+## Main Use Case
+
+The main use case is an alternative backend in the Optimizer.
+RayOptics is used to define various parameters such as ray aiming. The model definition
+including chief ray and reference sphere specs for each field becomes the input to
+a parallel system that drives all the computations during optimization.
+
 ### Traceability
 
 Every step in the package names the paper and the equation it implements, in the form the
@@ -69,15 +76,15 @@ can then be computed as described.
 
 ### The trace (1951)
 
-Transfer and refraction in a form where no quantity becomes indeterminate or infinite,
-curvatures rather than radii, and the nonspherical surface handled by iteration. Check
-formulas are built into the calculation, which is free self-validation: the implementation
-can assert them rather than only comparing against our existing trace.
+Feder defines transfer and refraction in a form where no quantity becomes indeterminate or infinite,
+using curvatures rather than radii, and the nonspherical surfaces handled by iteration. Check
+formulas are built into the calculation, which allows free self-validation.
 
 ### Coordinate frame
 
-**The per-surface frame, which is what the papers already use.** Each surface's vertex is
-the origin of its own frame: the 1951 definitions state that the `T` vectors are
+Each surface's vertex is the origin of its own frame.
+
+The 1951 definitions state that the `T` vectors are
 "intersection positions relative to the surface vertices", and the separation enters the
 transfer equations as the shift between consecutive frames — 1951 Eq. (1)'s `t*X` and
 Eq. (6)'s `- t`, and 1968 Eq. (1.6)'s
@@ -89,9 +96,7 @@ zeta_0 = x_0 - t_0                                  (1.6)
 which converts the axial coordinate from surface 0's frame to surface 1's. The transverse
 coordinates need no shift, because the system is centred.
 
-So there is nothing to decide and nothing to deviate from: `t` stays in the equations, where
-the paper puts it, and the implementation carries positions relative to the current
-surface's vertex. `FederSurface` holds `t` as the separation to the next surface, matching
+`FederSurface` holds `t` as the separation to the next surface, matching
 Feder's indexing, where `t_0` belongs to the transfer from surface 0 to surface 1.
 
 The only frame change is the axis: Feder's optical axis is `x`, ray-optics' is `z`. The
@@ -151,24 +156,19 @@ dPi/dp = W01 * d(sag)/dp      at u = x^2 + y^2 of the intersection
 propagated surface by surface, exactly as a ray is traced, yielding `dy'/dp`, `dz'/dp`,
 `dY'/dp`, `dZ'/dp`. Everything that is not a pure path derivative depends on it.
 
-### The merit function (1957)
+### The merit function
 
-Performance numbers, all zero for a perfect system: `H` over a set of rays for the
-monochromatic performance; Conrady's D−d method on meridian rays for chromatic aberration;
-distortion; and boundary conditions — vertex and edge thickness above a minimum, no negative
-air separations, glasses restricted to the catalog, focal length within range.
+The Feder backend uses the ray and optical path derivatives from the papers in
+a weighted least-squares solve. Each residual is the goal value minus its
+target, multiplied by the square root of its weight. MINPACK minimizes the
+sum of squared residuals using the analytic Jacobian.
 
-One result is directly relevant to weighting. Expanding `H = a0*s0^2 + a1*s0^3 + ...` in the
-aperture variable, Feder argues that weighting by `H/s0^n` admits only `n = 2`: for `n > 2`
-the weighted value diverges as the ray approaches the principal ray, and for `n < 2` it goes
-to zero. Whether that argument bears on our contrast and MTF weighting is a separate
-question, but it is a published justification for an aperture weighting and we currently
-have none.
+RayOptics supplies the starting ray launches and pupil samples. The solve
+holds launch positions and directions, sample membership, and weights fixed.
+Contrast also holds the shears and reference spheres fixed. See
+[OPTIMIZER.md](OPTIMIZER.md) for trial settings.
 
 ## Where Feder and Beam42 differ
-
-These are not defects on either side; they are places where the two will not agree
-numerically, and each needs a decision before validation can mean anything.
 
 | | Feder | Beam42 |
 | --- | --- | --- |
@@ -176,90 +176,26 @@ numerically, and each needs a decision before validation can mean anything.
 | Focal plane | Par ray, at half the full aperture | Paraxial image plane plus an explicit defocus |
 | Chromatic | Conrady D−d on meridian rays | Every wavelength traced, weighted ([OPTIMIZER.md](OPTIMIZER.md)) |
 | Pupil sampling | Rays chosen by the designer | Gaussian quadrature with vignetting weights ([GAUSSIAN_QUADRATURE.md](GAUSSIAN_QUADRATURE.md)) |
-| Image metric | `H` and its performance numbers | Contrast, MTF, spot, ray aberration goals |
 
 **Decision: `H` is implemented as published**, on the infinite sphere, with the Par focal
-plane. It is therefore a different quantity from our OPD and the two are not expected to
-agree; our OPD is not the validation target for `H`. What validates `H` is the trace
-underneath it, the paper's own checks, and the finite difference of `H` against its
-analytic derivative.
+plane. We support adjusting it to the finite reference sphere; this is necessary for comparing it to
+the OPD computed by RayOptics.
 
 ## Paraxial calculations
 
-Feder avoids paraxial rays for two specific purposes, but not for everything.
+**Feder's published method.** The 1951 trace takes the entrance pupil plane
+and ray coordinates on it as inputs. In the 1957 paper, Feder defines the
+focal plane by the axial crossing of a real ray launched halfway from the
+pupil centre to its rim (the Par ray). He also uses the sine condition on
+that ray for his focal-length performance measure. Both calculations use
+the real-ray trace.
 
-**Avoided.** The focal plane is set by the Par ray, and the paper states that using it
-consistently avoids the necessity of tracing paraxial rays. Focal length likewise comes from
-the sine condition applied to the Par ray (1957, §C), with `F' = y_p'*X0/Y0` the effective
-focal length for the principal ray. Neither needs a paraxial trace.
-
-**Not avoided.** A ray is specified by its coordinates on the **entrance pupil plane**:
-`u0 = s0^2 = y0^2 + z0^2` is the square of the semiaperture for the ray in question, with
-`y0`, `z0` measured there. The 1951 paper carries that plane as an ordinary dummy surface
-with `c = 0` and `mu = 1`, which the trace handles like any other. So the pupil's **position
-and radius are inputs** — the designer's in 1951, the paraxial solve's here, which is
-`fod.enp_dist` and `fod.enp_radius`. The Par ray, being the axial ray at one-half the full
-aperture, depends on the radius too.
-
-So three things come from the existing paraxial solve:
-
-1. **The entrance pupil plane**, position and radius, as the locating plane rays are
-   specified on and the Par ray is scaled against.
-2. **The principal ray.** It has to pass through the centre of the stop, which requires
-   iteration in any formulation. The papers do not appear to supply an aiming algorithm —
-   this is not established, only unfound. Until it is, take the aim from our own aimed chief
-   ray, which the primary test case asserts (`chief_ray_aiming`).
-3. **`GoalParax`.** First-order goals are ours and outside Feder's scheme; his focal-length
-   performance number is a different quantity. They keep using `ParaxHelper`.
-
-None of this requires implementing paraxial equations in the `feder` package: the pupil plane
-and the aim are scalar inputs, taken from the model that already computes them.
-
-The 1951 first-order equations are small enough to revisit that judgement later if there is
-a reason. They are two recurrences,
-
-```
-u  = c*(1 - mu)*y + mu*u_-1,     mu = N_-1/N
-y1 = y - t*u
-```
-
-with the invariant `I = N*(u*y_p - u_p*y)`, which is what the paper's third-order
-coefficients are built on. Implementing them would duplicate `ParaxHelper` for the first-
-order data we already have; the reason to do it would be Feder's own image error
-coefficients, which the primary test case could cross-check through `seidel_coefficients`.
-Not needed for `H`, and not planned.
-
-A third option exists if an independent paraxial check is ever wanted: the archived
-`jfotoptix` branch has a `parax` package whose `YNUTrace` implements the y-n-u trace from
-Smith's *Modern Optical Engineering* §2.6 and MIL-HDBK-141 §5.9, with the equations cited
-per line, alongside `ParaxialFirstOrderInfo` and a `fastparax` variant. It is the same
-recurrence as Feder's in different notation — Smith's `n'u' = -y*C*(n' - n) + n*u` against
-Feder's `N*u = c*(N - N_-1)*y + N_-1*u_-1` — and the apparent sign disagreement on the
-curvature term is a convention difference, not an error: the 1951 paper defines `u` positive
-when the ray slopes *downward* left to right, the opposite of the usual choice. Worth
-knowing before comparing any paraxial numbers across the two.
-
-## Primary test case
-
-`Examples/jfotoptix/nikkor-58mm-z-f0.95/nikkor-z-58mmf0.95_ex1.txt` — Nikkor Z 58mm f/0.95,
-30 surfaces, one even-polynomial asphere on surface 1, stop at surface 14, F/0.98 and a
-19.98° half field. Committed and unmodified.
-
-Its reference data is
-[NikkorZ58mmf095Ex1UpstreamTest](../rayoptics/src/test/java/org/redukti/rayoptics/upstream/NikkorZ58mmf095Ex1UpstreamTest.java),
-3673 assertions captured from upstream ray-optics, which is what makes it the right choice:
-the numbers are externally verified rather than self-consistent. The parts that matter here:
-
-| Assertion group | Use |
-| --- | --- |
-| `ray_trace_f{0,1,2}_p{0,1,2}` | Nine complete traces, per surface: intersection point, direction cosines after the interface, surface normal, distance to the next surface, and `op_delta`. Surface-by-surface validation of the Feder trace. |
-| `chief_ray_aiming` | The aim offsets for the three fields, which fix the principal rays. |
-| `first_order_data`, `paraxial_rays` | The paraxial quantities the bridge above depends on. |
-| `vignetting_factors` | Not part of Feder's scheme; relevant only when goals are added. |
-| `aberration_fans`, `seidel_coefficients` | Independent checks on the aberrations once `H` exists. |
-
-Note the object is modelled at 1e10 mm rather than at infinity, and `op_delta` excludes the
-object segment, so a path sum compared against it must do the same.
+**Beam43's implementation.** RayOptics supplies the starting paraxial pupil
+data and aims the chief rays through the stop centre. Beam43 projects the
+resulting launches onto its launch plane and holds them fixed during the
+solve. For effective focal length and f-number goals, the optimizer uses
+Beam43's `FederParaxial` trace to compute the first-order values and their
+analytic derivatives for each trial geometry.
 
 ## What Feder does not cover
 
@@ -278,42 +214,31 @@ function of the transverse intercepts and so is served by the same derivatives.
 
 ## Variables
 
-| Variable | Derivative | Status |
-| --- | --- | --- |
-| `VarRadius` | `d(sag)/dcv`, then the recursion | sag part verified |
-| `VarAsphK` | `d(sag)/dcc`, then the recursion | sag part verified |
-| `VarAsphCoeff` | `d(sag)/d(coefs[i])`, then the recursion | sag part verified. `coefs[i]` is `A(i+1)`, so `coefs[0]` — the `r^2` term — is outside the published series; see *The deformation series* in [ANALYTICAL_EQUATIONS.md](ANALYTICAL_EQUATIONS.md) |
-| `VarThickness` | `dPi/dt = N*X0`, then the recursion | neither part checked; a separation moves the whole downstream system, so it is a different family from a local surface displacement. `t` appears only in the transfer equations, which is why 1968 Eq. (4.13) needs a single product |
+| LensTool2 variable | Feder parameter |
+| --- | --- |
+| Surface radius | Curvature, the reciprocal of radius |
+| Element thickness or air gap | Axial separation, including the gap to the image plane when selected |
+| Conic constant | Feder's conic parameter `K = 1 + k` |
+| Even asphere coefficient | Coefficient of `r^4`, `r^6`, or a higher even power |
 
-The index `N` is a parameter in Feder's treatment (`dPi/dN = L`) but is not a Beam42
-variable, since glasses are chosen from catalogs rather than varied continuously.
+The Java API also supports internal refractive-index variables for
+single-wavelength geometric optimization. LensTool2 uses the prescription's
+glass indices and exposes the geometry variables above.
 
 ## Goals
 
-Ordered by what they require, not by value.
+| LensTool2 Feder goal | Implementation |
+| --- | --- |
+| Geometric MTF | MTF from the weighted image intercepts at each requested field, frequency and orientation. The Jacobian differentiates the MTF sum through the intercepts. |
+| Contrast | Paired OPD in waves at sheared pupil points on a finite reference sphere. Optional centering subtracts the reference-wavelength pupil-weighted mean. Optional balance uses the difference in weighted residual energy between orientations. |
+| Effective focal length and f-number | Values and derivatives from the Feder paraxial trace. |
+| Geometry penalties | Anchors for curvature, axial separation, and edge gap at a specified ray height. |
 
-| Goal | What its value is | Needs |
-| --- | --- | --- |
-| `GoalParax` | A first-order quantity from the paraxial solve | The paraxial trace only. The 1951 paper gives its equations; differentiating a two-ray paraxial trace is elementary and involves no ray tracing. |
-| `ConstraintCurvature`, `ConstraintThickness` | Functions of the parameters themselves | Nothing. Closed form already, and Feder's boundary conditions are the same quantities. |
-| `ConstraintEdgeThickness` | A difference of two sags | `d(sag)/dp`. |
-| `GoalSpotDeviation` | A scale times `sqrt(weight)` times one image-plane intercept | `dy'/dp` for that ray. Linear, so the chain rule is a multiplication. |
-| `GoalRayAberration` | One transverse fan intercept | The same. |
-| `GoalMTFProxy` | `sin(pi * freq * aberration)` for one fan sample | The same, times `cos(pi*freq*aberration) * pi * freq`. |
-| `GoalSpotRMS` | Mean radius over the spot pattern | The same intercepts, summed with the pattern weights. |
-| `GoalGeoMTF` | MTF from the spot pattern | The same, through the MTF sum. An aggregate, so one goal depends on every ray of its field. |
-| `GoalContrast`, `GoalContrastBalance` | Differences of OPD at sheared pupil points on a finite reference sphere | `dPi/dp` for each of the pair, plus the derivative of the reference itself. Use the finite-sphere correction to Feder's `H` and verify the derivative of the paired OPD difference. |
-
-The geometric goals reduce to one new quantity, the transverse ray derivatives. The OPD
-goals need that and a treatment of the reference sphere.
-
-One caveat against the noise argument for the MTF goals. [REVIEW.md](REVIEW.md) finds
-`GeoMTF` badly conditioned under central differences. Part of that is a differencing
-artefact and would be removed by an analytic derivative of the same formula at a fixed ray
-set. Part is not: rays crossing aperture boundaries make the metric genuinely
-discontinuous, and no analytic derivative repairs a discontinuity. Vignetting factors can be
-frozen for a solve, which removes one source of that movement; whether it removes enough has
-not been measured.
+A numbered LensTool2 trial uses geometric MTF or contrast as its image-quality
+goal. The Java API also provides weighted spot RMS about a centroid and
+signed ray-intercept differences. See [ANALYTICAL_EQUATIONS.md](ANALYTICAL_EQUATIONS.md)
+for the derivative formulas and [ANALYTICAL_RESULTS.md](ANALYTICAL_RESULTS.md)
+for validation.
 
 ## Verification method
 
@@ -331,54 +256,6 @@ Correctness of a derivative is established by the *scaling* of its discrepancy w
 size, not by the magnitude at one step. A correct derivative differs from the central
 difference by rounding, which grows as the step shrinks; an incorrect one differs by a
 step-independent amount. Report every new derivative as a step sweep, as the table above is.
-
-## Stages
-
-Each stage is independently useful and independently verifiable.
-
-1. **Feder's trace** (1968 §I) — **done**, see *Stage 1* in [ANALYTICAL_RESULTS.md](ANALYTICAL_RESULTS.md). Validated surface by surface against
-   the nine reference traces of the primary test case. The spherical specialisation
-   (1.22)–(1.23) first, then the conic (1.6)–(1.11), then the deformation iteration
-   (1.12)–(1.21) — the Nikkor exercises all three, with one asphere on surface 1 and 29
-   spherical surfaces, and a sphere traced through the general path must agree with the
-   specialisation exactly.
-2. **`H`** — **done**, see *Stage 2* in [ANALYTICAL_RESULTS.md](ANALYTICAL_RESULTS.md). On the infinite sphere with the Par focal plane, as
-   published, with `Sigma` accumulated by Eq. (5.1) and the `p0'` term of 1957 Eq. (47) for
-   the infinite object.
-3. **The local path derivative**, Eq. (6.13) — **done**, see *Stage 3* in [ANALYTICAL_RESULTS.md](ANALYTICAL_RESULTS.md). Already verified
-   against our trace; re-verify inside the new one, where it is a step rather than a probe.
-4. **The perturbation recursion**, Eqs. (6.1)–(6.9) with Tables I–III — **done**, both the
-   forward form and the cumulative matrices; see *Stage 4* in [ANALYTICAL_RESULTS.md](ANALYTICAL_RESULTS.md) and *Stage 4 completed*. For one variable and
-   one surface type, checked against the finite-difference column by step sweep. This is
-   transcription of tabulated expressions rather than derivation, so the risk is clerical:
-   roughly fifty cells, each independently checkable.
-5. **`GoalSpotDeviation` end to end** with that one variable, on a lens whose goals are all
-   spot deviations. First measurement of solve time against the current path.
-6. **Extend the variable set** — conic, coefficients, then thickness.
-7. **`GoalMTFProxy`**, which adds only the sine chain rule.
-8. **The OPD goals**, which need the finite-sphere derivative and validation against the paired RayOptics OPD.
-
-Stage 5 is where the cost claim is first testable, and a reasonable place to stop if it does
-not pay.
-
-## Open questions
-
-- How the contrast goals reach `H`. They are differences of OPD on our finite sphere, and
-  `H` is on an infinite one, so either the goals are re-expressed in terms of `H` or the
-  derivative is carried across the difference between the two references. A related
-  question stands either way: being a difference of two OPDs that share one sphere and one
-  principal ray, does the residual cancel the refocus and principal-ray terms? If so the
-  OPD branch may need less of the recursion than it appears to.
-- Focus as a variable. Eq. (101) allows `dl'` to be an independent variable adjusted to
-  minimise the merit function, which is a different arrangement from our fixed defocus.
-- Can an analytic column and a finite-difference column coexist in one Jacobian without the
-  two disagreeing enough to spoil the step? A conditioning question, not a correctness one.
-- Aperture crossings and ray failure. The current Jacobian survives a failed probe by
-  halving the step and falling back to one side. An analytic derivative has no such mode,
-  and a ray that fails has no derivative at all.
-- Duplication. A second trace means two implementations of the same optics, which can drift.
-  The 1951 checks and the cross-validation against `RayTrace` are the defence; a test that
-  compares the two on every committed prescription would make the drift visible.
 
 ## Data layout
 
@@ -444,8 +321,7 @@ port in the usual way.
 
 ### Package
 
-`org.redukti.feder`, beside the other Beam42 packages rather than under
-`org.redukti.rayoptics`, which is the ported tree.
+`org.redukti.feder`, parallel to `org.redukti.rayoptics`.
 
 ### What is reused, and what is new
 
@@ -509,8 +385,8 @@ gap in usability.
 
 ## Fixed-launch Feder optimizer
 
-`org.redukti.feder.optim` provides a separate Java API for single-wavelength
-geometric optimization. Frozen vignetting in the existing optimizer preserves
+`org.redukti.feder.optim` provides the Java API used by the LensTool2 Feder backend.
+Frozen vignetting in the existing optimizer preserves
 the pupil remapping and, with SetPupil, the pupil value. The rebuilt model can
 still change the ray starts. The Feder optimizer holds each launch position and
 direction on its launch plane for the whole solve.
@@ -535,8 +411,7 @@ residuals, solver coordinates and status. The starting prescription is left
 intact. The image plane moves only if its preceding separation is a variable.
 A trial with a failed trace receives a penalty. The solve keeps the chosen
 sample set and does not recompute aperture clipping, aiming or vignetting.
-Contrast and prescription writeback are future work. Polychromatic spot
-RMS and geometric MTF are covered below.
+LensTool2 handles prescription writeback for numbered trials.
 
 For the 14 mm example at field 0.700, the eleven aperture-passing rays from the
 3-ring, 4-spoke pattern gave a starting weighted RMS of 2.02079 micrometres in

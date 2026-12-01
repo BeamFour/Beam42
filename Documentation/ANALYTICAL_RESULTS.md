@@ -727,8 +727,10 @@ and set-vig. It checks 21 OPD samples per orientation at field fractions
 At the outer field, Java RayOptics and Feder both differ from Python upstream
 by up to about 1.7e-6 waves. The fixture uses a scaled tolerance of 2e-6 for
 those upstream OPD checks and 5e-6 for outer-field ray y and z intercepts.
-It separately checks Feder against Java RayOptics on the same launches and
-reference sphere to 1e-8 waves across all six fans.
+The shared-launch comparison with Java RayOptics uses the same reference
+sphere. The maximum absolute OPD differences were 7.63e-10 waves on axis,
+5.60e-7 waves at field fraction 0.707, and 9.91e-7 waves at full field.
+The test uses absolute tolerances of 1e-8 waves on axis and 1e-6 waves off axis.
 
 ## Fixed-launch optimizer: Noctilux Trial 3
 

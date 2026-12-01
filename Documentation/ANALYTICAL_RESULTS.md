@@ -732,6 +732,21 @@ sphere. The maximum absolute OPD differences were 7.63e-10 waves on axis,
 5.60e-7 waves at field fraction 0.707, and 9.91e-7 waves at full field.
 The test uses absolute tolerances of 1e-8 waves on axis and 1e-6 waves off axis.
 
+For the full-field sagittal sample at pupil `-1`, the signed Feder minus
+Java RayOptics difference at the nominal object distance of `1e10` mm was
+`9.906e-7` waves. The object-side contribution was `9.882e-7` waves,
+the internal optical path contribution was `2.35e-9` waves, and the
+image-side sphere contribution was `8.1e-11` waves. The object-side
+comparison uses Feder's finite launch term plus the path to the first
+surface and RayOptics' entrance equally inclined chord correction.
+
+Retracing at object distances of `1e9`, `1e11`, and `1e12` mm gave
+object-side differences of approximately `9.88e-6`, `9.88e-8`, and
+`9.88e-9` waves. Moving Feder's launch plane from 10 to 30 mm ahead of
+the first vertex changed the total difference at `1e10` mm by
+`1.3e-10` waves. The sweep localizes the discrepancy to object-side
+handling of the finite stand-in for infinity.
+
 ## Fixed-launch optimizer: Noctilux Trial 3
 
 Use the starting prescription in

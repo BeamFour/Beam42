@@ -59,6 +59,7 @@ The generated test asserts, in separate methods so a failure names the layer tha
 | `chief_ray_aiming` | `z_enp` for wide angle models, the aim point otherwise |
 | `ray_trace_f<field>_p<pupil>` | full ray segments through every surface - point, direction, distance, surface normal - plus `op_delta` |
 | `aberration_fans` | transverse ray aberration and OPD per field, wavelength, x/y fan and ray |
+| `feder_opd_fans` | the same OPD values again, through Feder's trace and characteristic function |
 | `seidel_coefficients` | per surface including aspheric contributions, plus the sum |
 
 `ray_trace_*` is the only assertion that reaches the trace kernel directly - `bend`,
@@ -75,6 +76,15 @@ are built on those quantities, so a regression there shows up as a moved optimum
 as an obviously wrong number. It goes through the same entry points the optimizer does,
 `TransverseRayAberrationAnalysis.eval_abr_fan` and `WavefrontAberrationAnalysis.eval_opd_fan`,
 and OPD is compared in waves on both sides.
+
+`feder_opd_fans` asserts the same OPD literals against `org.redukti.feder`, which computes
+them from Feder's published equations rather than from the ported ray-optics code. Since the
+values came from upstream, that measures the Feder implementation against something
+independent of it. It is emitted only where every surface is within Feder's form — a conic
+plus a series in even powers of the aperture starting at r⁴ — and only for the reference
+wavelength; a skipped lens gets a comment saying which surfaces are outside it. At the time
+of writing the Canon EF 50/1.0L is skipped for its r² terms and the Sigma 14-24 for its
+odd-power terms.
 
 `chief_ray_aiming` is the only assertion that reaches `find_real_enp_rev1` directly on a wide
 angle model. Vignetting depends on it too, but only at solver tolerance, so without this a

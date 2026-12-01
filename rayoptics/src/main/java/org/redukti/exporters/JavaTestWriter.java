@@ -3,7 +3,9 @@
 // License GPL v3
 package org.redukti.exporters;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
@@ -70,6 +72,7 @@ public class JavaTestWriter {
         chief_ray_aiming(reference, sb);
         ray_trace(reference, sb);
         aberration_fans(reference, sb);
+        feder_opd_fans(spec, reference, sb);
         seidel(reference, sb);
         sb.append("}\n");
         return sb.toString();
@@ -282,6 +285,126 @@ public class JavaTestWriter {
             }
         }
         sb.append("    }\n\n");
+    }
+
+    /**
+     * The same OPD values again, computed through Feder's trace and characteristic
+     * function instead of ours.
+     * <p>
+     * The reference values were captured from upstream ray-optics, so this measures the
+     * Feder implementation against something independent of it rather than against our own
+     * OPD code. {@code FederOpdComparison} reuses the launches and reference
+     * sphere ray-optics aimed, so what the two can differ by is the wave aberration
+     * calculation alone.
+     * <p>
+     * At {@link #SOLVER_TOL}, for the reason the ray data uses it: Feder is traced from the
+     * same iterated launches, so it cannot agree with upstream more tightly than they do.
+     * Against our own OPD the agreement is a few times 1e-9 waves.
+     * <p>
+     * Emitted only where every surface is within Feder's form, which is a conic plus a
+     * series in even powers of the aperture starting at r^4. An even A2 asphere carries an
+     * r^2 term Feder's series has no slot for, and a radial asphere carries odd powers he
+     * does not admit at all; both are skipped until the implementation covers them, rather
+     * than approximated. Only the reference wavelength is asserted: trace_fan centres every
+     * wavelength's sphere on the central one's image point, which is not the chief ray's own
+     * intercept at any other wavelength.
+     */
+    private void feder_opd_fans(ModelSpec spec, Map<String, String> ref, StringBuilder sb) {
+        var entries = sorted(ref, "fan.");
+        if (entries.isEmpty())
+            return;
+        var outside = feder_unsupported_surfaces(spec);
+        if (!outside.isEmpty()) {
+            sb.append("    // No feder_opd_fans: surface")
+              .append(outside.size() > 1 ? "s " : " ")
+              .append(String.join(", ", outside))
+              .append(outside.size() > 1 ? " are " : " is ")
+              .append("outside Feder's conic plus\n")
+              .append("    // even series in r^4 and up. Regenerate once the feder package covers\n")
+              .append("    // an r^2 term and odd powers.\n\n");
+            return;
+        }
+
+        // fan.<field>.<wavelength>.<xy>.<ray>.opd, reference wavelength only
+        var reference_wavelength = Integer.toString(spec.reference_wavelength_index());
+        Map<String, Map<Integer, String>> fans = new LinkedHashMap<>();
+        for (var e : entries.entrySet()) {
+            var p = e.getKey().split("\\.");
+            if (!p[5].equals("opd") || !p[2].equals(reference_wavelength))
+                continue;
+            fans.computeIfAbsent(p[1] + "." + p[3], k -> new TreeMap<>())
+                .put(Integer.parseInt(p[4]), e.getValue());
+        }
+        if (fans.isEmpty())
+            return;
+
+        sb.append("    @Test\n")
+          .append("    public void feder_opd_fans() {\n")
+          .append("        var opm = build();\n")
+          .append("        var options = new TraceOptions();\n")
+          .append("        var coefs = feder_coefficients();\n");
+        for (var fan : fans.entrySet()) {
+            var p = fan.getKey().split("\\.");
+            var fi = p[0];
+            var xy = p[1];
+            var tag = "f" + fi + "xy" + xy;
+            sb.append("\n        var opd").append(tag)
+              .append(" = WavefrontAberrationAnalysis.eval_opd_fan(opm, ").append(fi)
+              .append(", ").append(xy).append(", ").append(fan.getValue().size())
+              .append(", false, options).fans.get(").append(reference_wavelength).append(");\n")
+              .append("        var feder").append(tag)
+              .append(" = FederOpdComparison.evaluate(opm, opd").append(tag)
+              .append(", FederOpdComparison.referenceGeometry(opm, ").append(fi).append("), coefs);\n")
+              .append("        Assertions.assertEquals(").append(fan.getValue().size())
+              .append(", feder").append(tag).append(".length, \"feder fan ")
+              .append(fan.getKey()).append(" ray count\");\n");
+            for (var ray : fan.getValue().entrySet()) {
+                sb.append("        assertClose(\"feder.").append(fi).append('.')
+                  .append(reference_wavelength).append('.').append(xy).append('.')
+                  .append(ray.getKey()).append(".opd\", ").append(literal(ray.getValue()))
+                  .append(", feder").append(tag).append('[').append(ray.getKey())
+                  .append("], ").append(SOLVER_TOL).append(");\n");
+            }
+        }
+        sb.append("    }\n\n");
+        feder_coefficients(spec, sb);
+    }
+
+    /**
+     * Prescription surfaces whose shape Feder's equations do not cover, as the numbers the
+     * prescription gives them.
+     */
+    private List<String> feder_unsupported_surfaces(ModelSpec spec) {
+        var outside = new ArrayList<String>();
+        var surfaces = spec.prescription._surfaces;
+        for (int i = 0; i < surfaces.length; i++) {
+            if (surfaces[i].is_radial_asphere())
+                outside.add((i + 1) + " (radial)");
+            else if (surfaces[i].is_even_a2_asphere())
+                outside.add((i + 1) + " (even A2)");
+        }
+        return outside;
+    }
+
+    /**
+     * The deformation coefficients {@code FederSystem.fromModel} requires, indexed by model
+     * surface. A prescription surface is one further along, the model carrying an object
+     * interface before it, and a null row means the surface is a plain conic.
+     */
+    private void feder_coefficients(ModelSpec spec, StringBuilder sb) {
+        var surfaces = spec.prescription._surfaces;
+        sb.append("    private static double[][] feder_coefficients() {\n")
+          .append("        var coefs = new double[").append(surfaces.length + 2)
+          .append("][];\n");
+        for (int i = 0; i < surfaces.length; i++) {
+            if (!surfaces[i].is_aspheric())
+                continue;
+            sb.append("        coefs[").append(i + 1).append("] = ")
+              .append(JavaModelWriter.array(surfaces[i].get_aspheric_coeffs()))
+              .append(";\n");
+        }
+        sb.append("        return coefs;\n")
+          .append("    }\n\n");
     }
 
     /**

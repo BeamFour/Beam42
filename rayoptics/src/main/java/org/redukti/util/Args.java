@@ -81,6 +81,8 @@ public final class Args {
      * --optimize n. Null when none was asked for.
      */
     public Integer optimize_trial = null;
+
+    public boolean optimize_with_feder = false;
     public boolean force = false;
     /**
      * Vignetting calculation applied once the model is built. Defaults to the
@@ -274,6 +276,15 @@ public final class Args {
                 else
                     arguments.optimize = true;
             }
+            else if (arg1.equals("--optimize-backend")) {
+                if ("feder".equals(arg2))
+                    arguments.optimize_with_feder = true;
+                else if ("rayoptics".equals(arg2))
+                    arguments.optimize_with_feder = false;
+                else
+                    throw new IllegalArgumentException("--optimize-backend expects rayoptics or feder");
+                i++;
+            }
             else if (arg1.equals("--optimize-goal")) {
                 arguments.optimize_goal = parse_optimize_goal(arg2);
                 i++;
@@ -299,6 +310,8 @@ public final class Args {
                 i++;
             }
         }
+        if (arguments.optimize_with_feder && arguments.optimize_trial == null)
+            throw new IllegalArgumentException("--optimize-backend feder requires --optimize <trial number>");
         return arguments;
     }
 

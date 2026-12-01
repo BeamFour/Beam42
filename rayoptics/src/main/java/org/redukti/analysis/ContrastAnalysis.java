@@ -17,6 +17,12 @@ import java.util.List;
 public class ContrastAnalysis {
 
     public static ContrastAnalysisResult eval(OpticalModel opticalModel, ContrastOptions options) {
+        return eval(opticalModel, options, null);
+    }
+
+    /** The trace observer sees each triplet with its wavelength-specific chief ray and sphere. */
+    public static ContrastAnalysisResult eval(OpticalModel opticalModel, ContrastOptions options,
+                                              ContrastTraceCallback<?> observer) {
         if (options.aimExitPupil && options.calibrateFrequency) {
             throw new IllegalArgumentException(
                     "Exit-pupil aiming cannot be combined with contrast frequency calibration");
@@ -55,8 +61,12 @@ public class ContrastAnalysis {
                 // partner separately. This is an expensive iterative adjustment of the shift amount.
                 // It is enabled by options.aimExitPupil. By default, aimExitPupil is off.
                 var traced = trace_by_wavelength(opticalModel,
-                        (rays, field, tracedWavelength, focus) -> sample(
-                                opticalModel, rays, field, tracedWavelength, focus, options),
+                        (rays, field, tracedWavelength, focus) -> {
+                            var sample = sample(opticalModel, rays, field, tracedWavelength, focus, options);
+                            if (observer != null)
+                                observer.apply(rays, field, tracedWavelength, focus);
+                            return sample;
+                        },
                         fieldIndex, wavelengthIndex,
                         options.numRings, options.numSpokes,
                         new Vector2(sagittalShift, 0.0), new Vector2(0.0, tangentialShift),

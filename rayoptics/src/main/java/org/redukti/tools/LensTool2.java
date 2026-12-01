@@ -688,7 +688,7 @@ public class LensTool2 {
         String suffix;
         if (pipeline == null) {
             var builder = OptimizationTrial.read(specText, number, arguments.use_glass_types);
-            solveTrial(builder, number);
+            solveTrial(builder, number, arguments.optimize_with_feder);
             // The prescription as Beam42 writes it, then the trial as the builder writes it, so
             // the result can be reported on or the trial run again: surface positions are the
             // same in both.
@@ -707,13 +707,15 @@ public class LensTool2 {
                 trials.put(trial, OptimizationTrial.parse(specText, trial));
             for (int stage : pipeline.trials()) {
                 var builder = trials.get(stage).createBuilder(text, arguments.use_glass_types);
-                solveTrial(builder, stage);
+                solveTrial(builder, stage, arguments.optimize_with_feder);
                 text = carriedForward(builder.prescription(), pipeline, trials);
             }
             optimized = text;
             outdir = pipeline.outdir();
             suffix = "-pipeline" + number + ".txt";
         }
+        if (arguments.optimize_with_feder)
+            suffix = "-feder" + suffix;
         Path specDirectory = Path.of(arguments.specfile).toAbsolutePath().getParent();
         Path directory = arguments.outdir != null ? Path.of(arguments.outdir)
                 : outdir != null ? specDirectory.resolve(outdir)
@@ -728,7 +730,19 @@ public class LensTool2 {
     }
 
     /** Solves one trial, reporting what it varied and what that did to the merit. */
-    private static void solveTrial(org.redukti.optim.OptimizationBuilder builder, int number) {
+    private static void solveTrial(org.redukti.optim.OptimizationBuilder builder, int number, boolean feder) {
+        if (feder) {
+            var setup = builder.buildFeder();
+            var optimizer = setup.optimizer();
+            double[] initial = optimizer.residuals(optimizer.initialCoordinates());
+            var result = setup.solveAndApply(1e-5);
+            System.out.printf("Trial %d (Feder), %d variables, %d goals%n",
+                    number, setup.variableCount(), setup.goals().size());
+            System.out.printf("Status %d, fixed-launch SSE %.6g -> %.6g%n", result.status(),
+                    java.util.Arrays.stream(initial).map(x -> x * x).sum(),
+                    java.util.Arrays.stream(result.residuals()).map(x -> x * x).sum());
+            return;
+        }
         var setup = builder.build();
         var meritFunction = setup.meritFunction(false);
         Var[] variables = setup.variables();
@@ -836,6 +850,7 @@ public class LensTool2 {
             System.err.println("       --optimize-goal defaults to contrast; mtf uses the geometric MTF directly, which stalls more easily");
             System.err.println("       --optimize n runs the specfile's [trial n] section, writes the result as <specfile>-trial<n>.txt and reports on it");
             System.err.println("         a [pipeline n] section runs its trials in order, each starting from the last result, and writes <specfile>-pipeline<n>.txt");
+            System.err.println("       --optimize-backend feder selects the analytic backend for supported numbered MTF or contrast trials");
             System.err.println("       --vig-type settles the models the analysis outputs are computed from; the layouts and --optimize set their own");
             System.err.println("       --output-pupil-maps writes pupil[-semi-skew|-skew].svg and pupil-report.txt: the part of each field's pupil the lens passes,");
             System.err.println("         the surface that blocks the rest, and how well the vignetting factors describe it; --pupil-map-samples sets the grid, default "

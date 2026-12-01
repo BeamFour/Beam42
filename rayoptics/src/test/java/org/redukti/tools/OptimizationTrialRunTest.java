@@ -50,6 +50,34 @@ class OptimizationTrialRunTest {
     }
 
     @Test
+    void federSelectionRequiresANumberAndRejectsUnsupportedTrials(@TempDir Path dir) throws Exception {
+        assertThrows(IllegalArgumentException.class, () ->
+                Args.parseArguments(new String[]{"--optimize-backend", "feder", "--optimize"}));
+        assertThrows(IllegalArgumentException.class, () ->
+                Args.parseArguments(new String[]{"--optimize", "3", "--optimize-backend", "unknown"}));
+        var spec = otus(dir);
+        var arguments = Args.parseArguments(new String[]{"--specfile", spec.toString(),
+                "--optimize", "3", "--optimize-backend", "feder"});
+        // Feder takes geometric MTF or contrast goals, not both. Trial 3 is a
+        // contrast trial, so adding an MTF goal to it is unsupported.
+        String mixedGoals = Files.readString(spec).replace(
+                "[trial 3]", "[trial 3]\ngoal mtf 20 sag 50\ngoal mtf 20 tan 50");
+        var mixed = assertThrows(IllegalArgumentException.class,
+                () -> LensTool2.runOptimizationTrial(mixedGoals, arguments));
+        assertTrue(mixed.getMessage().contains("geometric MTF"), mixed.getMessage());
+
+        // Nor does it honour the trial's own solver tolerances.
+        String withTolerances = Files.readString(spec).replace(
+                "[trial 3]", "[trial 3]\nsolver ftol 1e-10");
+        var tolerances = assertThrows(IllegalArgumentException.class,
+                () -> LensTool2.runOptimizationTrial(withTolerances, arguments));
+        assertTrue(tolerances.getMessage().contains("solver settings"),
+                tolerances.getMessage());
+
+        assertFalse(Files.exists(dir.resolve("otus-feder-trial3.txt")));
+    }
+
+    @Test
     void optimizeTakesAnOptionalTrialNumber() {
         var trial = Args.parseArguments(new String[]{"--specfile", "lens.txt", "--optimize", "2"});
         assertEquals(2, trial.optimize_trial);

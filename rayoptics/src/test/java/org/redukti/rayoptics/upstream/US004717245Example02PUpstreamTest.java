@@ -2730,6 +2730,10 @@ public class US004717245Example02PUpstreamTest {
         assertClose("fan.2.0.0.20.opd", 0.04425744331507927d, opdf2w0xy0.fan_y.get(20), 1.0e-6);
     }
 
+    // No feder_opd_fans: surfaces 5 (even A2), 15 (even A2) are outside Feder's conic plus
+    // even series in r^4 and up. Regenerate once the feder package covers
+    // an r^2 term and odd powers.
+
     @Test
     public void seidel_coefficients() {
         var opm = build();

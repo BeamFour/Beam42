@@ -102,3 +102,25 @@ constrain 			edges
 [pipeline 4]
 outdir        pipeline9
 trials        1 5
+[trial 5]
+description           MTF targets
+solver time-limit     100
+fields                0.0 to 1.0 step 0.1
+#wavelengths          d F C
+wavelengths           d C e F g  weights k9
+check-spot-apertures  yes
+vary curvatures       all
+vary aspherics    	0  K  1:1e6  2:1e9  3:1e11  4:1e14
+vary aspherics    	10  K  1:1e6  2:1e9  3:1e11  4:1e14
+goal mtf    5 sag   95 94 94 93 93 92 91 88 83 74 61
+goal mtf    5 tan   95 93 87 82 81 82 86 90 90 84 76
+goal mtf   10 sag   82 81 79 77 76 75 74 70 65 55 38
+goal mtf   10 tan   82 77 63 54 48 48 55 67 68 53 35
+goal mtf   20 sag   54 52 47 41 38 38 38 39 40 36 25
+goal mtf   20 tan   54 48 33 28 26 24  8 26 29 19 16
+goal mtf   40 sag   36 33 25 18 16 12  1  3 13 15 16
+goal mtf   40 tan   36 19  8  6  5  7  9 14 11  8  7
+goal spot sampling    gaussian 12 24
+goal ray-aberrations  no
+constrain 			  edges
+outdir                try5

@@ -126,8 +126,14 @@ public final class FederOptimizationBackend {
                 .sorted(Comparator.comparingDouble(w -> Math.abs(w - model.seq_model.central_wavelength())))
                 .toList();
         var bands = new ArrayList<FederOptimizer.Wavelength>();
+        double maxWeight = Arrays.stream(prescription._wts).max().orElse(0.0);
+        if (!(maxWeight > 0.0))
+            throw new IllegalArgumentException("Feder MTF requires a positive wavelength weight");
         int ray = 0;
         for (double wavelength : wavelengths) {
+            double bandWeight = wavelengthWeight(prescription, wavelength) / maxWeight;
+            // Keep the first band for the paraxial goals even if its MTF weight is zero.
+            if (bandWeight == 0.0 && !bands.isEmpty()) continue;
             var launches = new ArrayList<RayLaunch>();
             for (int field = 0; field < samples.size(); field++) {
                 var grid = spots.spot_results.get(field).trace_results.stream()
@@ -139,7 +145,10 @@ public final class FederOptimizationBackend {
                             + config.fields[field] + " and wavelength " + wavelength);
                 for (var item : grid.grid) {
                     if (!item.valid) continue;
-                    samples.get(field).add(new FederGoal.SpotSample(ray++, item.weight / total));
+                    double sampleWeight = bandWeight * (item.weight / total);
+                    if (sampleWeight > 0.0)
+                        samples.get(field).add(new FederGoal.SpotSample(ray, sampleWeight));
+                    ray++;
                     launches.add(RayLaunch.fromRayOptics(item.ray_pkg, LAUNCH_DISTANCE));
                 }
             }
@@ -198,10 +207,7 @@ public final class FederOptimizationBackend {
             var result = ContrastAnalysis.eval(model, options, (rays, field, wavelength, focus) -> {
                 int fieldIndex = fields.indexOf(field);
                 int band = wavelengths.indexOf(wavelength);
-                int spectralIndex = 0;
-                while (prescription._wvls[spectralIndex] != wavelength)
-                    spectralIndex++;
-                double weight = prescription._wts[spectralIndex] * rays.weight();
+                double weight = wavelengthWeight(prescription, wavelength) * rays.weight();
                 double sagittal = weight * curve.sagittalWeights[fieldIndex];
                 double tangential = weight * curve.tangentialWeights[fieldIndex];
                 var centerField = center[fieldIndex];
@@ -351,6 +357,13 @@ public final class FederOptimizationBackend {
             if (variable.parameter() instanceof FederPerturbation.Curvature curvature)
                 addAnchor(goals, curvature, reference.surfaces[curvature.surface()].c, config.curvatureConstraintWeight);
         }
+    }
+
+    private static double wavelengthWeight(Prescription prescription, double wavelength) {
+        for (int index = 0; index < prescription._wvls.length; index++) {
+            if (prescription._wvls[index] == wavelength) return prescription._wts[index];
+        }
+        throw new IllegalArgumentException("Unknown Feder wavelength: " + wavelength);
     }
 
     private static void addAnchor(List<FederGoal> goals, FederPerturbation.Parameter parameter,

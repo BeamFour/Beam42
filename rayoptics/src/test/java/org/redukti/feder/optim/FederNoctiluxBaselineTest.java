@@ -859,8 +859,15 @@ class FederNoctiluxBaselineTest {
     }
 
     static double directPolyMtf(List<SpotIntercepts> bands, double frequency, boolean sagittal) {
-        double cosine = 0, sine = 0;
+        return directPolyMtf(bands, frequency, sagittal, wavelength -> 1.0);
+    }
+
+    static double directPolyMtf(List<SpotIntercepts> bands, double frequency, boolean sagittal,
+                                java.util.function.DoubleUnaryOperator wavelengthWeight) {
+        double cosine = 0, sine = 0, weightSum = 0;
         for (var band : bands) {
+            double weight = wavelengthWeight.applyAsDouble(band.wvl);
+            if (weight == 0.0) continue;
             double real = 0, imaginary = 0, total = 0;
             double[] coordinates = sagittal ? band.x : band.y;
             for (int i = 0; i < coordinates.length; i++) {
@@ -870,10 +877,11 @@ class FederNoctiluxBaselineTest {
                 imaginary += band.weights[i] * Math.sin(phase);
                 total += band.weights[i];
             }
-            cosine += real / total;
-            sine += imaginary / total;
+            cosine += weight * real / total;
+            sine += weight * imaginary / total;
+            weightSum += weight;
         }
-        return Math.hypot(cosine, sine) / bands.size();
+        return Math.hypot(cosine, sine) / weightSum;
     }
 
     private static double checkJacobian(FederOptimizer optimizer, double[] coordinates) {

@@ -309,6 +309,8 @@ public final class Args {
                 arguments.reference_file = arg2;
                 i++;
             }
+            else if (arg1.startsWith("-"))
+                throw new IllegalArgumentException("Unrecognised argument " + arg1);
         }
         if (arguments.optimize_with_feder && arguments.optimize_trial == null)
             throw new IllegalArgumentException("--optimize-backend feder requires --optimize <trial number>");

@@ -165,3 +165,32 @@ goal mtf   30 tan       55 55 55 50 50 40 26
 goal spot sampling    gaussian 6 12
 goal ray-aberrations  no
 outdir                try8
+[trial 9]
+fields   0 to 1 step 0.1
+wavelengths d F C
+vignetting            set-vig frozen
+check-spot-apertures  yes
+vary curvatures   all
+vary aspherics    existing
+goal spot sampling    gaussian 12 24
+goal ray-aberrations  no
+goal mtf  10 sag   85  85  85  85  84  83  84  84  82  69  48
+goal mtf  10 tan   85  86  86  86  85  85  86  87  86  80  67
+goal mtf  30 sag   57  57  58  57  53  50  50  49  41  33  27
+goal mtf  30 tan   57  57  57  56  52  50  50  49  40  31  22
+outdir                try9
+[trial 10]
+# takes long time to run so tolerances need adjusting
+fields   0 to 1 step 0.1
+wavelengths           d C e F g  weights 1 1 1 1 1
+vignetting            set-vig frozen
+check-spot-apertures  yes
+vary curvatures   all
+vary aspherics    existing
+goal spot sampling    gaussian 12 24
+goal ray-aberrations  no
+goal mtf  10 sag   85  85  85  85  84  83  84  84  82  69  48
+goal mtf  10 tan   85  86  86  86  85  85  86  87  86  80  67
+goal mtf  30 sag   57  57  58  57  53  50  50  49  41  33  27
+goal mtf  30 tan   57  57  57  56  52  50  50  49  40  31  22
+outdir                try10

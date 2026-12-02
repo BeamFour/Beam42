@@ -14,6 +14,7 @@ import org.redukti.optim.OptimizationBuilder;
 import org.redukti.optim.OptimizationTrial;
 import org.redukti.optim.ParaxHelper;
 import org.redukti.spec.Prescription;
+import org.redukti.spec.WavelengthSet;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -68,7 +69,7 @@ class FederNoctNikkorTrialTest {
                 expected = (trial.baselineParaxial()[ParaxHelper.Fno] - goal.target()) * Math.sqrt(goal.weight());
             assertEquals(expected, evaluation.residuals()[row], 1e-7, "baseline row " + row);
         }
-        double step = 2e-7;
+        double step = 1e-7;
         for (int col = 0; col < x.length; col++) {
             x[col] = step;
             var plus = optimizer.evaluate(x).residuals();
@@ -89,8 +90,16 @@ class FederNoctNikkorTrialTest {
     }
 
     private static double directResidual(SpotAnalysisResult spots, FederGoal.GeometricMtf mtf, int field) {
+        var spectrum = WavelengthSet.standardFiveColor();
+        double[] wavelengths = spectrum.wavelengths();
+        double[] weights = spectrum.weights();
         double value = FederNoctiluxBaselineTest.directPolyMtf(spots.spot_results.get(field).intercepts,
-                mtf.frequency(), mtf.axis() == FederGoal.Axis.Z);
+                mtf.frequency(), mtf.axis() == FederGoal.Axis.Z, wavelength -> {
+                    for (int i = 0; i < wavelengths.length; i++) {
+                        if (wavelengths[i] == wavelength) return weights[i];
+                    }
+                    throw new AssertionError("Unexpected wavelength: " + wavelength);
+                });
         return (value - mtf.target()) * Math.sqrt(mtf.weight());
     }
 

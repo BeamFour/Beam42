@@ -370,7 +370,7 @@ returns the correct 4.5e-8 mm.
 `beta` from the principal ray by inverting Eq. (1.30). The implementation requires
 `x0 = 0`, as Appendix I does.
 
-For RayOptics contrast optimization, Beam43 measures the axial distance
+For RayOptics contrast optimization, Beam42 measures the axial distance
 from the traced object point to the launch plane and evaluates Eq. (1.32)
 for each captured launch. The object point can differ by field and
 wavelength. These geometric launch terms are fixed during the solve, so
@@ -524,7 +524,7 @@ form of `C` avoids subtracting two nearly equal lengths. For `q/R^2 << 1`,
 
 ### What this gives the contrast goals
 
-**Beam43 extension to 1968 Eq. (6.12).** The finite-radius OPD comes from Feder's
+**Beam42 extension to 1968 Eq. (6.12).** The finite-radius OPD comes from Feder's
 1957 Eq. (4). Its analytic derivative combines Feder's derivative of `H` with the
 chain rule for the finite-radius correction, including the radius derivative when supplied.
 
@@ -579,7 +579,7 @@ For `abs(u.y) < 1e-14`, RayOptics uses the paraxial exit-pupil distance
 `exp_dist` for `s`. Its derivative comes from the paraxial calculation.
 The axial chief ray supplies no axis-crossing distance in this branch.
 
-**Beam43 extension for the RayOptics reference sphere.**
+**Beam42 extension for the RayOptics reference sphere.**
 `FederWaveAberrationDerivative.referenceSphereRadiusDerivative` evaluates this
 construction from the supplied chief-ray and image-centre data. It accepts the
 paraxial distance and its derivative for the fallback branch. One result serves
@@ -594,7 +594,7 @@ the central difference of the two radii with the analytic result.
 
 ### Shared image centre for polychromatic contrast
 
-**Beam43 extension to 1957 Eq. (4) and 1968 Eq. (6.12).** To match RayOptics,
+**Beam42 extension to 1957 Eq. (4) and 1968 Eq. (6.12).** To match RayOptics,
 the contrast backend uses the reference-wavelength transverse image centre for
 all wavelengths in a field, with a separate sphere radius for each wavelength.
 The backend captures this geometry at setup and holds it fixed during the solve.
@@ -616,7 +616,7 @@ in `dSigma/dp`. The correction derivative is
 
 ### Reference-wavelength contrast centering
 
-**Beam43 merit-function extension using the paired OPD above.** Feder's ray
+**Beam42 merit-function extension using the paired OPD above.** Feder's ray
 equations supply each raw paired OPD `D[b,i]` in waves. For each field, spatial
 frequency and shear orientation, compute the mean from the reference band
 `ref` using only its pupil quadrature weights `q_i`. Recompute this mean at
@@ -652,7 +652,7 @@ convention, so every use in the code states which it is.
 Eq. (47) is stated "with the first index equal to unity". Two consequences, both handled
 rather than assumed away:
 
-- **Beam43 extension to 1957 Eq. (47) and 1968 Eq. (5.1).**
+- **Beam42 extension to 1957 Eq. (47) and 1968 Eq. (5.1).**
   `FederWaveAberration.opticalPath` multiplies the geometric launch term by the
   fixed launch-space index. At unit index this reduces to Feder's expression.
 - `dPi/dN = L` of Eq. (6.13) is then incomplete for the **launch space only**, since the

@@ -104,7 +104,7 @@ public class VigCalc {
     public static void set_ape(OpticalModel opm, List<Integer> avoid_list, List<Integer> include_list) {
         set_clear_apertures(opm, avoid_list, include_list);
         // Upstream follows this with em.sync_to_seq(sm) to push the new
-        // apertures into the element model. Beam43 needs no equivalent: its
+        // apertures into the element model. Beam42 needs no equivalent: its
         // layout reads Interface.max_aperture and surface_od() live at render
         // time rather than caching them, so there is nothing to go stale.
     }

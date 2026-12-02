@@ -1679,7 +1679,7 @@ sampled frequencies differ.
 ### Kept clear of the upstream port
 
 The ray tracing is a port of the upstream ray-optics project and needs to stay close to
-it so bug fixes remain portable. The whole correction therefore lives in Beam43-only
+it so bug fixes remain portable. The whole correction therefore lives in Beam42-only
 files — `ContrastAnalysis`, `ContrastOptions`, `Analysis`, `OptimizationBuilder` — and
 calls `Trace.setup_pupil_coords` and `Trace.trace_safe` purely as a consumer. Nothing
 under `raytr/`, `specs/` or `seq/` was touched.
@@ -1793,10 +1793,10 @@ staleness; `discard_frozen_vignetting()` re-measures between restarts.
 This is closer to how Zemax behaves than live re-measurement is: there, vignetting factors
 are static field data that optimization does not update, while real ray blocking at
 apertures stays dynamic and ray aiming re-solves the pupil mapping on every trace. The
-Beam43 analogue of that arrangement would be frozen factors with `check_apertures` on,
+Beam42 analogue of that arrangement would be frozen factors with `check_apertures` on,
 which the contrast path deliberately does not do, for smoothness.
 
-Worth noting that Beam43 currently holds both conventions at once: `ZemaxExporter` writes
+Worth noting that Beam42 currently holds both conventions at once: `ZemaxExporter` writes
 `VDXN`/`VDYN`/`VCXN`/`VCYN`/`VANN` as all zeros, so exported models rely purely on real
 apertures, while `trace_contrast` sets `check_apertures = false` and relies purely on the
 vignetting map. Both are defensible; a design compared across the two is not being
@@ -1939,7 +1939,7 @@ the error stayed small — measured at 2e-9 to 2e-7 mm off the sphere, worst cas
 the coordinate this finding proposes to build on did not lie on the reference sphere at
 all.
 
-Fixed in Beam43 commit `53eded59`, and independently upstream in ray-optics commit
+Fixed in Beam42 commit `53eded59`, and independently upstream in ray-optics commit
 `2de1e18`, "Fix sign error in OPD closing equation. Fixes #221". Hopkins states the same
 root twice and the second form confirms the sign: (4.21) restates (4.6) in reduced
 coordinates, and upstream's `waveabr_hhh.py` implements it as
@@ -1964,7 +1964,7 @@ This follows the independent variables in Hopkins (10.22) and (10.26): `(s,t)` i
 separation of two pupil-function samples in the overlap of displaced pupils. The text
 after (10.28) identifies `(x',y')` as differences of exit-pupil coordinates calculated
 by ray tracing, and the conclusion after (10.30) explicitly identifies the pupil surface
-with the reference sphere rather than the pupil plane. Beam43 therefore constructs the
+with the reference sphere rather than the pupil plane. Beam42 therefore constructs the
 target from traced sphere coordinates rather than from image-ray direction:
 
 ```text
@@ -2555,7 +2555,7 @@ The duplicate sagittal/tangential constant pairs were replaced by a single
 [Orientation](../rayoptics/src/main/java/org/redukti/rayoptics/util/Orientation.java) in
 `org.redukti.rayoptics.util`, next to `ZDir`. It sits in the ported `rayoptics` tree rather than beside the optimizer because the
 meridian index is a ray-optics concept, not an optimization one: the MTF and fan analyses, the plotting tools and the goals all encode it the same
-way, usually spelled `xy`. Beam43-only code now uses the constants where it previously
+way, usually spelled `xy`. Beam42-only code now uses the constants where it previously
 wrote `0`, `1` or `2` directly; the upstream-ported files (`Trace`, `SequentialModel`,
 `VigCalc`, `SpotAnalysis`) were deliberately left alone to keep future ports clean.
 

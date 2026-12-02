@@ -1,9 +1,9 @@
 """Compare the sequential model upstream builds from an optical bench file
-against the one Beam43's exporter describes.
+against the one Beam42's exporter describes.
 
 Model A is built by rayoptics' own obench reader, straight from the .txt.
 Model B is built by exec'ing the Python script RayOpticsExporter generated from
-the same .txt. Any difference is an importer or exporter bug on the Beam43 side,
+the same .txt. Any difference is an importer or exporter bug on the Beam42 side,
 with no ray tracing involved.
 
 Only the sequential model is compared. The optical specs deliberately differ:
@@ -28,7 +28,7 @@ def read_local(path, drop_glass_names=False):
     the exporter. Two reasons to want it: it is the only regime where the two
     dispersion models agree away from d, and some files put a second glass name
     in the maker column rather than a catalog, which obench passes to
-    create_glass and dies on where the Beam43 importer falls back to nd/vd.
+    create_glass and dies on where the Beam42 importer falls back to nd/vd.
     """
     with open(path, encoding='utf-8', errors='replace') as f:
         lines = f.read().splitlines()

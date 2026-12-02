@@ -164,7 +164,7 @@ public class RayOpticsExporter {
     }
 
     /**
-     * Render the model both ray-optics and Beam43 should build, from a single
+     * Render the model both ray-optics and Beam42 should build, from a single
      * {@link ModelSpec} op list so the two cannot describe different systems.
      */
     static String generate_comparable(Args arguments) throws Exception {

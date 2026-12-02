@@ -127,7 +127,7 @@ public final class FederWaveAberration {
      * <p>Records are indexed by surface, so the length held by surface {@code k} was
      * travelled in the space following surface {@code k - 1}, whose index applies to it.
      *
-     * <p>Beam43 extension to 1957 Eq. (47) and 1968 Eq. (5.1). Multiply the geometric
+     * <p>Beam42 extension to 1957 Eq. (47) and 1968 Eq. (5.1). Multiply the geometric
      * launch distance by the fixed launch-space index. Feder's unity-index case
      * follows when that factor is one.
      */

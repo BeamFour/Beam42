@@ -422,7 +422,7 @@ public final class Layout2D {
         flush(out, points, color);
     }
 
-    /** Beam43 max_aperture corresponds to Geopter's traced SemiDiameter. */
+    /** Beam42 max_aperture corresponds to Geopter's traced SemiDiameter. */
     private static double semiDiameter(Interface surface) {
         return Math.max(Math.abs(surface.max_aperture), 1.0e-9);
     }

@@ -63,7 +63,7 @@ the installed library: single-axis tilts agree exactly, compound tilts differ by
 hand first and the library confirmed the derivation exactly.
 
 **Model construction, via obench.** `rayoptics/optical/obench.py` reads the same optical
-bench format Beam43 imports, giving a second independent path to the same lens. Building
+bench format Beam42 imports, giving a second independent path to the same lens. Building
 both ways and diffing the sequential models — curvature, thickness, semi-diameter,
 refractive index, stop surface, profile type, conic constant, aspheric coefficients —
 checks the importer and exporter with no ray tracing involved.
@@ -78,7 +78,7 @@ checks the importer and exporter with no ray tracing involved.
 All three coefficient-padding conventions are covered. The odd case was the one worth
 checking: upstream's `RadialPolynomial` coefficients start at the **linear** term while
 `EvenPolynomial` starts at the **quadratic**, so the two leading zeros skip r¹ and r², and
-Beam43 pads identically. The A2 case starts at the A2 term with no leading zero, unlike
+Beam42 pads identically. The A2 case starts at the A2 term with no leading zero, unlike
 plain `Aspherical` which forces `coefs[0] = 0.`.
 
 **One defect found.** `Double.toString` spells non-finite values `Infinity`, `-Infinity`
@@ -127,7 +127,7 @@ trim trailing zeros or it reports a source-file artifact as a port defect.
 
 **Some files break obench's glass lookup.** The Canon EF 50 lens data puts a second glass
 name in the maker column (`FDS90` / `N-SF57`) rather than a catalog; obench passes it to
-`create_glass` and dies with `GlassCatalogNotFoundError`. The Beam43 importer looks it up,
+`create_glass` and dies with `GlassCatalogNotFoundError`. The Beam42 importer looks it up,
 misses, and falls back to nd/vd. Use the diff tool's `--no-glass`, which blanks the name and
 maker columns so obench takes the numeric path.
 
@@ -172,10 +172,10 @@ One genuine difference remains: `find_z_enp_on_interval` passes an absolute tole
 1.48e-8 where upstream passes `rtol=1e-7` to `newton`. In practice the wide angle `z_enp`
 values agree far inside 1e-6.
 
-**Upstream's `apply_vignetting` mutates its argument; Beam43's does not.** Upstream does
+**Upstream's `apply_vignetting` mutates its argument; Beam42's does not.** Upstream does
 `vig_pupil = pupil[:]`, which for a numpy array is a view rather than a copy, so it scales
 the caller's array in place. `trace_ray_fan` records the pupil *after* tracing and therefore
-captures the vignetted coordinate; Beam43 copies, so its `fan_x` keeps the nominal value.
+captures the vignetted coordinate; Beam42 copies, so its `fan_x` keeps the nominal value.
 
 The rays traced are identical either way — only the recorded abscissa differs — but it looks
 alarming when it surfaces:
@@ -186,7 +186,7 @@ fan.0.0.0.0.pupil ==> expected: <-1.0003278333220664> but was: <-1.0>
 
 which is `-1 x (1 - vlx)`. `dump_reference.py` records the nominal fan abscissa, accumulated
 the way both sides step it, so the pupil assertion still guards index alignment without
-depending on the quirk. Beam43's copying behaviour is the sane one and should stay; just do
+depending on the quirk. Beam42's copying behaviour is the sane one and should stay; just do
 not expect a caller's pupil array to come back modified.
 
 **Stamp the upstream git SHA into any fixture.** Upstream moves under the port — that is

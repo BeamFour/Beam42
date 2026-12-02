@@ -121,7 +121,7 @@ exporter describes.
 $PYTHON obench_diff.py <spec>.txt model.py [--no-glass]
 ```
 
-Upstream's `rayoptics/optical/obench.py` reads the same optical bench format Beam43 imports,
+Upstream's `rayoptics/optical/obench.py` reads the same optical bench format Beam42 imports,
 giving a second independent path to the same lens. This diffs curvature, thickness,
 semi-diameter, refractive index, stop surface, profile type, conic constant and aspheric
 coefficients — checking the importer and exporter with no ray tracing involved.

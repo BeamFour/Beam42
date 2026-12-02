@@ -165,7 +165,7 @@ holds launch positions and directions, sample membership, and weights fixed.
 Contrast also holds the shears and reference spheres fixed. See
 [OPTIMIZER.md](OPTIMIZER.md) for trial settings.
 
-Beam43 uses wavelength-weighted ray traces and the finite reference sphere
+Beam42 uses wavelength-weighted ray traces and the finite reference sphere
 for contrast. The [OPD notes](OPD.md) describe the sphere construction, and
 the [quadrature notes](GAUSSIAN_QUADRATURE.md) describe pupil sampling.
 
@@ -178,8 +178,8 @@ pupil centre to its rim (the Par ray). He also uses the sine condition on
 that ray for his focal-length performance measure. Both calculations use
 the real-ray trace.
 
-**Beam43's implementation.** RayOptics supplies the starting paraxial pupil
-data and aims the chief rays through the stop centre. Beam43's `FederParaxial`
+**Beam42's implementation.** RayOptics supplies the starting paraxial pupil
+data and aims the chief rays through the stop centre. Beam42's `FederParaxial`
 trace computes effective focal length, f-number, and their analytic
 derivatives for each trial geometry.
 

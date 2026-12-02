@@ -532,7 +532,7 @@ public final class FederOptimizer {
         }
     }
 
-    // Beam43 contrast centering projects out the reference band's pupil-weighted
+    // Beam42 contrast centering projects out the reference band's pupil-weighted
     // mean. The same linear operation on raw OPD derivatives gives the offset Jacobian.
     private double[] contrastOffsets(ToDoubleFunction<FederGoal.ContrastPair> evaluate) {
         double[] offsets = new double[contrastCentering.size()];
@@ -570,7 +570,7 @@ public final class FederOptimizer {
         return sum;
     }
 
-    // Beam43 extension of Feder's 1957 Eq. (4) for RayOptics contrast. Evaluate each
+    // Beam42 extension of Feder's 1957 Eq. (4) for RayOptics contrast. Evaluate each
     // ray against the supplied transverse image centre shared across wavelengths.
     // The common optical path offset cancels when the two ray values are subtracted.
     private static double contrastPath(TraceBlock block, FederGoal.ContrastPair pair, int ray) {

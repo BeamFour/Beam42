@@ -182,7 +182,7 @@ public class JavaTestWriter {
      * otherwise slip through.
      * <p>
      * Upstream overloads aim_info: a scalar z_enp in wide angle mode, an x,y aim
-     * point otherwise. Beam43 splits it into Field.z_enp and Field.aim_info, so
+     * point otherwise. Beam42 splits it into Field.z_enp and Field.aim_info, so
      * the key that was recorded selects which one to check.
      */
     private void chief_ray_aiming(Map<String, String> ref, StringBuilder sb) {

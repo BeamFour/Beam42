@@ -137,7 +137,7 @@ def collect_fans(opm):
                 # which for a numpy array is a view rather than a copy, so it
                 # scales the caller's array in place and trace_ray_fan - which
                 # records the pupil after tracing - captures the vignetted
-                # coordinate. Beam43's apply_vignetting copies, so its fan_x
+                # coordinate. Beam42's apply_vignetting copies, so its fan_x
                 # keeps the nominal value. The rays traced are identical either
                 # way; only the recorded abscissa differs. Comparing the nominal
                 # value keeps this as an index-alignment check without importing
@@ -176,7 +176,7 @@ def collect(opm):
             out[f'fld.{i}.{s}'] = float(getattr(f, s))
         # Chief ray aiming. In wide angle mode aim_info holds the scalar z_enp,
         # otherwise the x,y aim point on the paraxial entrance pupil plane.
-        # Beam43 splits these into two fields; record whichever upstream set.
+        # Beam42 splits these into two fields; record whichever upstream set.
         aim = getattr(f, 'aim_info', None)
         if aim is None:
             continue

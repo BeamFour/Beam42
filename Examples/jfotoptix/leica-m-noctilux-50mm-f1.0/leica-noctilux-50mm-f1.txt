@@ -30,8 +30,8 @@ Bf	26.5
 [notes]
 [trial 1]
 fields              0.0 to 1.0 step 0.1
-#wavelengths         d F C
-wavelengths  d C e F g  weights k9
+wavelengths         d F C
+#wavelengths  d C e F g  weights k9
 vignetting          set-vig frozen
 vary thicknesses   	all
 vary curvatures		all
@@ -39,12 +39,12 @@ constrain          	curvatures
 constrain 			edges
 constrain          	thicknesses
 goal spot sampling  gaussian 12 24
-goal mtf    5 sag   90 89 88 87 85 79 71 64 56 39 13
-goal mtf    5 tan   90 86 85 86 87 88 85 77 66 57 46
+#goal mtf    5 sag   90 89 88 87 85 79 71 64 56 39 13
+#goal mtf    5 tan   90 86 85 86 87 88 85 77 66 57 46
 goal mtf   10 sag   83 78 75 75 68 54 44 40 39 27  2
 goal mtf   10 tan   83 73 74 74 70 67 60 50 44 39 24
 goal mtf   20 sag   70 60 60 55 36 14  7  6 15 17  1
 goal mtf   20 tan   70 60 60 60 47 31 24 16 18 21 10
-goal mtf   40 sag   52 41 39 24 15  9  6  8  8 14  1
-goal mtf   40 tan   52 38 35 37 10  6 10  9  6  9  4
+#goal mtf   40 sag   52 41 39 24 15  9  6  8  8 14  1
+#goal mtf   40 tan   52 38 35 37 10  6 10  9  6  9  4
 outdir				try1

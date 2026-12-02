@@ -194,6 +194,7 @@ class OptimizationTrialTest {
                 solver xtol            1.0E-5
                 solver gtol            0
                 solver max-evaluations 250
+                solver time-limit      90
                 """;
         var builder = read(withTrials(SUMMICRON, "[trial 1]\n" + MTF_FIVE_FIELDS + settings));
         String written = builder.toTrial(1);
@@ -202,6 +203,7 @@ class OptimizationTrialTest {
         assertTrue(normalized.contains("solver xtol 1.0E-5"), written);
         assertTrue(normalized.contains("solver gtol 0"), written);
         assertTrue(normalized.contains("solver max-evaluations 250"), written);
+        assertTrue(normalized.contains("solver time-limit 90"), written);
         assertEquals(written, read(withTrials(SUMMICRON, written)).toTrial(1));
 
         // A trial that says nothing about the solver writes nothing back, so the

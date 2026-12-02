@@ -181,8 +181,9 @@ goal mtf  30 tan   57  57  57  56  52  50  50  49  40  31  22
 outdir                try9
 [trial 10]
 # takes long time to run so tolerances need adjusting
+solver time-limit 600
 fields   0 to 1 step 0.1
-wavelengths           d C e F g  weights 1 1 1 1 1
+wavelengths           d C e F g  weights standard
 vignetting            set-vig frozen
 check-spot-apertures  yes
 vary curvatures   all

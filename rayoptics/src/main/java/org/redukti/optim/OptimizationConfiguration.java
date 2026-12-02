@@ -166,6 +166,8 @@ final class OptimizationConfiguration {
             line(sb, "solver gtol", OptimizationTrial.format(solverTolerances.gtol()));
         if (solverTolerances.maxEvaluations() != SolverTolerances.FROM_VARIABLE_COUNT)
             line(sb, "solver max-evaluations", Integer.toString(solverTolerances.maxEvaluations()));
+        if (solverTolerances.timeLimit() != SolverTolerances.NO_TIME_LIMIT)
+            line(sb, "solver time-limit", OptimizationTrial.format(solverTolerances.timeLimit()));
 
         if (allCurvatureSurfaces)
             line(sb, "vary curvatures", allExcept(curvatureExclusions));

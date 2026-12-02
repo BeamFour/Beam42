@@ -8,8 +8,10 @@ import org.redukti.exporters.ZemaxExporter;
 import org.redukti.importers.obench.ObenchFetcher;
 import org.redukti.importers.obench.OpticalBenchDataImporter;
 import org.redukti.mathlib.M;
+import org.redukti.feder.optim.FederOptimizer;
 import org.redukti.optim.OptimizationPipeline;
 import org.redukti.optim.OptimizationTrial;
+import org.redukti.optim.SolveStop;
 import org.redukti.optim.Var;
 import org.redukti.plotter.ContrastPupilMapPlot;
 import org.redukti.plotter.GeoMTFByFieldPlot;
@@ -39,6 +41,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Handler;
 import java.util.logging.Level;
@@ -668,6 +671,41 @@ public class LensTool2 {
         }
     }
 
+    /** How long Ctrl-C waits for a solve to reach its next iteration and be written out. */
+    private static final long INTERRUPT_WAIT_SECONDS = 120;
+
+    /**
+     * {@link #runOptimizationTrial}, with Ctrl-C stopping the solve at its next iteration
+     * rather than ending the process. The JVM runs shutdown hooks on Ctrl-C and halts once
+     * they return, so the hook asks the solve to stop and then waits for the result to be
+     * written. The hook is removed again before the report, which Ctrl-C still ends at
+     * once.
+     */
+    private static String runOptimizationTrialInterruptibly(String specText, Args arguments) throws Exception {
+        var written = new CountDownLatch(1);
+        var hook = new Thread(() -> {
+            SolveStop.interrupt();
+            System.out.println("Interrupted: stopping the solve at its next iteration");
+            try {
+                if (!written.await(INTERRUPT_WAIT_SECONDS, TimeUnit.SECONDS))
+                    System.out.println("Gave up waiting; nothing was written");
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+            }
+        }, "solve-interrupt");
+        Runtime.getRuntime().addShutdownHook(hook);
+        try {
+            return runOptimizationTrial(specText, arguments);
+        } finally {
+            written.countDown();
+            try {
+                Runtime.getRuntime().removeShutdownHook(hook);
+            } catch (IllegalStateException shuttingDown) {
+                // Ctrl-C arrived: the hook is already running and exits once this returns.
+            }
+        }
+    }
+
     /**
      * Runs the [trial n] or [pipeline n] section of the prescription - trials and pipelines
      * share one numbering - writes the optimized prescription, and points the rest of the run
@@ -709,6 +747,10 @@ public class LensTool2 {
                 var builder = trials.get(stage).createBuilder(text, arguments.use_glass_types);
                 solveTrial(builder, stage, arguments.optimize_with_feder);
                 text = carriedForward(builder.prescription(), pipeline, trials);
+                if (SolveStop.interrupted()) {
+                    System.out.println("Pipeline " + number + " interrupted after trial " + stage);
+                    break;
+                }
             }
             optimized = text;
             outdir = pipeline.outdir();
@@ -735,12 +777,13 @@ public class LensTool2 {
             var setup = builder.buildFeder();
             var optimizer = setup.optimizer();
             double[] initial = optimizer.residuals(optimizer.initialCoordinates());
-            var result = setup.solveAndApply(1e-5);
+            var result = setup.solveAndApply();
             System.out.printf("Trial %d (Feder), %d variables, %d goals%n",
                     number, setup.variableCount(), setup.goals().size());
-            System.out.printf("Status %d, fixed-launch SSE %.6g -> %.6g%n", result.status(),
+            System.out.printf("Status %d, fixed-launch SSE %.6g -> %.6g%s%n", result.status(),
                     java.util.Arrays.stream(initial).map(x -> x * x).sum(),
-                    java.util.Arrays.stream(result.residuals()).map(x -> x * x).sum());
+                    java.util.Arrays.stream(result.residuals()).map(x -> x * x).sum(),
+                    stoppedNote(result.status() == FederOptimizer.STOPPED));
             return;
         }
         var setup = builder.build();
@@ -758,11 +801,18 @@ public class LensTool2 {
         double before = meritFunction.getRMS();
         int status = meritFunction.getSolver().solve();
         double after = meritFunction.getRMS();
-        System.out.printf("Status %d, merit %.6g -> %.6g%s%n", status, before, after,
-                after < before ? "" : " (no improvement)");
+        System.out.printf("Status %d, merit %.6g -> %.6g%s%s%n", status, before, after,
+                after < before ? "" : " (no improvement)", stoppedNote(status == SolveStop.STATUS));
         for (int i = 0; i < variables.length; i++)
             System.out.println("  " + OptimizationTrial.describe(variables[i]) + ": " + start[i]
                     + " -> " + variables[i].get_unscaled_value());
+    }
+
+    /** Says why a solve ended early; the design it reports is the last one accepted. */
+    private static String stoppedNote(boolean stopped) {
+        if (!stopped)
+            return "";
+        return SolveStop.interrupted() ? " (interrupted)" : " (stopped at the time limit)";
     }
 
     /**
@@ -892,8 +942,13 @@ public class LensTool2 {
             // so it stays on unless the caller asks for paraxial aiming.
             boolean realRayAiming = arguments.real_ray_aiming == null || arguments.real_ray_aiming;
             String specText = loadSpecText(arguments);
-            if (arguments.optimize_trial != null)
-                specText = runOptimizationTrial(specText, arguments);
+            if (arguments.optimize_trial != null) {
+                specText = runOptimizationTrialInterruptibly(specText, arguments);
+                if (SolveStop.interrupted()) {
+                    System.out.println("Interrupted: the optimized prescription is written, the report is skipped");
+                    return;
+                }
+            }
             var specs = new OpticalBenchDataImporter.LensSpecifications();
             specs.parse_buffer(specText);
             var prescription = createPrescription(specs,arguments.use_glass_types,arguments.only_d_line);

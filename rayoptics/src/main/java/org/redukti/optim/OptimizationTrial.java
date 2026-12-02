@@ -408,6 +408,7 @@ public final class OptimizationTrial {
         private Double solverXtol;
         private Double solverGtol;
         private Integer solverMaxEvaluations;
+        private Double solverTimeLimit;
         private String description;
         private String outdir;
         private int configuration = 0;
@@ -564,7 +565,7 @@ public final class OptimizationTrial {
          */
         private void solver(int line, String[] w) {
             if (w.length != 3)
-                throw error(line, "expected 'solver ftol|xtol|gtol|max-evaluations <value>'");
+                throw error(line, "expected 'solver ftol|xtol|gtol|max-evaluations|time-limit <value>'");
             switch (lower(w[1])) {
                 case "ftol" -> {
                     once(line, "solver ftol");
@@ -582,8 +583,12 @@ public final class OptimizationTrial {
                     once(line, "solver max-evaluations");
                     solverMaxEvaluations = positiveInt(line, w[2], "max-evaluations");
                 }
+                case "time-limit" -> {
+                    once(line, "solver time-limit");
+                    solverTimeLimit = positive(line, w[2], "time-limit");
+                }
                 default -> throw error(line, "unknown solver setting '" + w[1]
-                        + "'; expected ftol, xtol, gtol or max-evaluations");
+                        + "'; expected ftol, xtol, gtol, max-evaluations or time-limit");
             }
         }
 
@@ -1107,7 +1112,8 @@ public final class OptimizationTrial {
                     solverXtol != null ? solverXtol : SolverTolerances.DEFAULT_XTOL,
                     solverGtol != null ? solverGtol : SolverTolerances.DEFAULT_GTOL,
                     solverMaxEvaluations != null ? solverMaxEvaluations
-                            : SolverTolerances.FROM_VARIABLE_COUNT);
+                            : SolverTolerances.FROM_VARIABLE_COUNT,
+                    solverTimeLimit != null ? solverTimeLimit : SolverTolerances.NO_TIME_LIMIT);
             if (checkSpotApertures != null) c.checkSpotApertures = checkSpotApertures;
             if (curvatures != null) {
                 c.allCurvatureSurfaces = curvatures.kind() != SelectionKind.LIST;

@@ -34,6 +34,8 @@ public class LMDerMeritFunction implements MinPack.Lmder_Function {
     private int evaluations;
     private int iterations;
     private final long started = System.nanoTime();
+    /** Checked once per iteration; see {@link #stopWhen}. */
+    private SolveStop stop = new SolveStop(SolverTolerances.NO_TIME_LIMIT);
 
     public LMDerMeritFunction(Analysis analysis, Var[] vars, Goal[] functions, boolean use_native) {
         this(analysis, vars, functions, use_native, SolverTolerances.DEFAULTS);
@@ -76,10 +78,8 @@ public class LMDerMeritFunction implements MinPack.Lmder_Function {
         // called every nprint iterations with iflag=0, so that the
         // function may perform special operations, such as printing
         // residuals.
-        if (iflag == 0) {
-            reportProgress(m, fvec);
-            return 0;
-        }
+        if (iflag == 0)
+            return reportProgress(m, fvec);
         if (iflag != 2) {
             computeResiduals(x, fvec);
         } else {
@@ -136,24 +136,37 @@ public class LMDerMeritFunction implements MinPack.Lmder_Function {
         // called every nprint iterations with iflag=0, so that the
         // function may perform special operations, such as printing
         // residuals.
-        if (iflag == 0) {
-            reportProgress(m, fvec);
-            return 0;
-        }
+        if (iflag == 0)
+            return reportProgress(m, fvec);
         computeResiduals(x, fvec);
         return 0;
     }
 
-    /** One line per lmder iteration, so a long solve can be told apart from a stuck one. */
-    private void reportProgress(int m, double[] fvec) {
+    /**
+     * Stops the solve at the start of an iteration once {@code stop} is due. lmder then
+     * returns {@link SolveStop#STATUS} with x at the design it last accepted.
+     */
+    public void stopWhen(SolveStop stop) {
+        this.stop = stop;
+    }
+
+    /**
+     * One line per lmder iteration, so a long solve can be told apart from a stuck one.
+     * Returns the status for lmder: 0 to carry on, {@link SolveStop#STATUS} to stop.
+     */
+    private int reportProgress(int m, double[] fvec) {
         iterations++;
+        int status = stop.due() ? SolveStop.STATUS : 0;
         if (!logger.isLoggable(Level.CONFIG))
-            return;
+            return status;
         double sos = 0.0;
         for (int i = 0; i < m; i++)
             sos += fvec[i] * fvec[i];
         logger.config(String.format(Locale.ROOT, "lmder: iter=%d evaluations=%d merit=%.9g elapsed=%.1f s",
                 iterations, evaluations, Math.sqrt(sos / m), (System.nanoTime() - started) / 1e9));
+        if (status != 0)
+            logger.config("lmder: stopping, " + stop.reason());
+        return status;
     }
 
     public boolean buildJacobian(double[] x, double[] fjac, int ldfjac) {

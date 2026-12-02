@@ -22,13 +22,23 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 /** Builds a fixed-launch analytic optimization for geometric MTF trials. */
 public final class FederOptimizationBackend {
     private static final double LAUNCH_DISTANCE = 10.0;
     private static final double CURVATURE_STEP = 1e-3;
+    /**
+     * ftol and xtol for a trial that does not set them. The defaults in
+     * {@link SolverTolerances} are the rayoptics backend's, which run a Feder solve far
+     * longer for no gain; this is the tolerance the Feder backend has always used.
+     */
+    static final double DEFAULT_TOLERANCE = 1e-5;
+    private static final Logger logger = Logger.getLogger(FederOptimizationBackend.class.getName());
 
     private FederOptimizationBackend() {}
 
@@ -55,10 +65,23 @@ public final class FederOptimizationBackend {
         public double[] baselineParaxial() { return baselineParaxial.clone(); }
         public int variableCount() { return problem.variables().size(); }
 
-        /** Solves the fixed-launch trial and writes the accepted variables to the prescription. */
+        /**
+         * Solves with the trial's solver settings and writes the accepted variables to the
+         * prescription. A solve stopped by its time limit or an interrupt returns
+         * {@link FederOptimizer#STOPPED} and is applied like any other.
+         */
+        public FederOptimizer.Result solveAndApply() {
+            var settings = settings(problem.configuration().solverTolerances, variableCount());
+            return apply(optimizer.solve(settings));
+        }
+
+        /** Solves with lmder1's stopping tests at {@code tolerance}, ignoring the trial's. */
         public FederOptimizer.Result solveAndApply(double tolerance) {
-            var result = optimizer.solve(tolerance);
-            if (result.status() <= 0)
+            return apply(optimizer.solve(tolerance));
+        }
+
+        private FederOptimizer.Result apply(FederOptimizer.Result result) {
+            if (result.status() <= 0 && result.status() != FederOptimizer.STOPPED)
                 throw new IllegalStateException("Feder solve failed with status " + result.status());
 
             Prescription prescription = problem.prescription();
@@ -97,9 +120,6 @@ public final class FederOptimizationBackend {
             throw new IllegalArgumentException("Feder requires geometric MTF or contrast goals, with optional EFL, f-number and geometry penalties");
         if (config.scenario != 0 || (!contrast && prescription._configurations != null))
             throw new IllegalArgumentException("Feder requires configuration 0 and a single-configuration prescription for MTF");
-        if (!config.solverTolerances.equals(SolverTolerances.DEFAULTS))
-            throw new IllegalArgumentException("Feder does not support trial solver settings");
-
         var variables = problem.variables().stream().map(FederOptimizationBackend::variable).toList();
         var model = new RayOpticsModelBuilder(prescription)
                 .build_optical_model(true, config.fields, false, config.vigType, true, config.scenario);
@@ -364,6 +384,52 @@ public final class FederOptimizationBackend {
             if (prescription._wvls[index] == wavelength) return prescription._wts[index];
         }
         throw new IllegalArgumentException("Unknown Feder wavelength: " + wavelength);
+    }
+
+    /**
+     * The trial's solver settings as the Feder solve takes them. A tolerance the trial
+     * left at its default becomes {@link #DEFAULT_TOLERANCE} for ftol and xtol, and 0 for
+     * gtol, which is what lmder1 uses.
+     */
+    static FederOptimizer.Settings settings(SolverTolerances tolerances, int variables) {
+        double ftol = tolerances.ftol() != SolverTolerances.DEFAULT_FTOL
+                ? tolerances.ftol() : DEFAULT_TOLERANCE;
+        double xtol = tolerances.xtol() != SolverTolerances.DEFAULT_XTOL
+                ? tolerances.xtol() : DEFAULT_TOLERANCE;
+        double gtol = tolerances.gtol() != SolverTolerances.DEFAULT_GTOL
+                ? tolerances.gtol() : 0.0;
+        int maxfev = tolerances.maxEvaluations(variables);
+        var stop = new SolveStop(tolerances.timeLimit());
+        if (logger.isLoggable(Level.CONFIG))
+            logger.config(String.format(Locale.ROOT,
+                    "feder: n=%d ftol=%g xtol=%g gtol=%g maxfev=%d time-limit=%s",
+                    variables, ftol, xtol, gtol, maxfev,
+                    tolerances.timeLimit() > 0.0 ? tolerances.timeLimit() + " s" : "none"));
+        var monitor = new FederOptimizer.Monitor() {
+            private int iteration;
+            private boolean stopped;
+
+            @Override
+            public boolean iteration(int evaluations, double[] residuals) {
+                // lmder calls once more after it stops; that call's answer is ignored.
+                if (stopped)
+                    return false;
+                iteration++;
+                stopped = stop.due();
+                if (logger.isLoggable(Level.CONFIG)) {
+                    double sse = 0.0;
+                    for (double residual : residuals)
+                        sse += residual * residual;
+                    logger.config(String.format(Locale.ROOT,
+                            "feder: iter=%d evaluations=%d sse=%.9g elapsed=%.1f s",
+                            iteration, evaluations, sse, stop.elapsed()));
+                    if (stopped)
+                        logger.config("feder: stopping, " + stop.reason());
+                }
+                return !stopped;
+            }
+        };
+        return new FederOptimizer.Settings(ftol, xtol, gtol, maxfev, monitor);
     }
 
     private static void addAnchor(List<FederGoal> goals, FederPerturbation.Parameter parameter,

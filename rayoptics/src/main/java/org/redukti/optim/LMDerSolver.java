@@ -39,6 +39,7 @@ public class LMDerSolver implements Solver {
     @Override
     public int solve() {
         var fcn = new LMDerMeritFunction(analysis, vars, functions, use_native);
+        fcn.stopWhen(new SolveStop(tolerances.timeLimit()));
         int m = functions.length;           // number of functions
         int n = vars.length;                // number of variables, must not exceed m
         if (m < n)
@@ -75,8 +76,9 @@ public class LMDerSolver implements Solver {
             int maxfev = tolerances.maxEvaluations(n);
             if (logger.isLoggable(Level.CONFIG))
                 logger.config(String.format(Locale.ROOT,
-                        "lmder: n=%d m=%d ftol=%g xtol=%g gtol=%g maxfev=%d",
-                        n, m, ftol, xtol, gtol, maxfev));
+                        "lmder: n=%d m=%d ftol=%g xtol=%g gtol=%g maxfev=%d time-limit=%s",
+                        n, m, ftol, xtol, gtol, maxfev, tolerances.timeLimit() > 0.0
+                                ? tolerances.timeLimit() + " s" : "none"));
             int mode = 1; // 1=scale internally 2=scale using diag
             double factor = 100;
             int nprint = 1;

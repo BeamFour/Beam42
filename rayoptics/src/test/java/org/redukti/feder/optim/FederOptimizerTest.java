@@ -165,4 +165,28 @@ class FederOptimizerTest {
         assertEquals(58 + result.coordinates()[0], result.system().surfaces[2].t);
         assertEquals(58, initial.surfaces[2].t);
     }
+
+    @Test
+    void monitorStopsTheSolveAtTheAcceptedDesign() {
+        var goal = new FederGoal.SpotRms(List.of(new FederGoal.SpotSample(0, 1),
+                new FederGoal.SpotSample(1, 1), new FederGoal.SpotSample(2, 1),
+                new FederGoal.SpotSample(3, 1)), 0, 1);
+        var optimizer = new FederOptimizer(lens(), RAYS, List.of(
+                new FederVariable(new FederPerturbation.Separation(2), 1.0)), List.of(goal));
+        double before = optimizer.residuals(optimizer.initialCoordinates())[0];
+        int[] calls = {0};
+        // Stop at the start of the second iteration, after one accepted step.
+        var result = optimizer.solve(new FederOptimizer.Settings(1e-10, 1e-10, 0.0, 300,
+                (evaluations, residuals) -> ++calls[0] < 2));
+        assertEquals(FederOptimizer.STOPPED, result.status());
+        assertTrue(result.residuals()[0] < before);
+        // The result is the accepted design, re-traced, not the last trial step.
+        assertEquals(optimizer.residuals(result.coordinates())[0], result.residuals()[0]);
+
+        var unstopped = optimizer.solve(new FederOptimizer.Settings(1e-10, 1e-10, 0.0, 300,
+                (evaluations, residuals) -> true));
+        var plain = optimizer.solve(1e-10);
+        assertEquals(plain.status(), unstopped.status());
+        assertEquals(plain.coordinates()[0], unstopped.coordinates()[0]);
+    }
 }

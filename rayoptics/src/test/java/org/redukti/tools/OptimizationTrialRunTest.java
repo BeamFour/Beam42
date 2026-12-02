@@ -66,14 +66,6 @@ class OptimizationTrialRunTest {
                 () -> LensTool2.runOptimizationTrial(mixedGoals, arguments));
         assertTrue(mixed.getMessage().contains("geometric MTF"), mixed.getMessage());
 
-        // Nor does it honour the trial's own solver tolerances.
-        String withTolerances = Files.readString(spec).replace(
-                "[trial 3]", "[trial 3]\nsolver ftol 1e-10");
-        var tolerances = assertThrows(IllegalArgumentException.class,
-                () -> LensTool2.runOptimizationTrial(withTolerances, arguments));
-        assertTrue(tolerances.getMessage().contains("solver settings"),
-                tolerances.getMessage());
-
         assertFalse(Files.exists(dir.resolve("otus-feder-trial3.txt")));
     }
 

@@ -209,6 +209,35 @@ public final class FederOptimizer {
     public record Result(FederSystem system, double[] coordinates, double[] residuals, int status) {
     }
 
+    /**
+     * The status of a solve that a {@link Monitor} stopped. The result holds the design
+     * the solver had accepted by then.
+     */
+    public static final int STOPPED = -2;
+
+    /** Watches a solve, once per iteration. */
+    @FunctionalInterface
+    public interface Monitor {
+        /**
+         * Called at the start of each solver iteration.
+         *
+         * @param evaluations trial steps traced so far, the count lmder's maxfev limits
+         * @param residuals   the residuals at the accepted point; do not modify
+         * @return false to stop the solve, which then returns {@link #STOPPED}
+         */
+        boolean iteration(int evaluations, double[] residuals);
+    }
+
+    /**
+     * lmder's stopping tests, and the monitor. {@link #solve(double)} is
+     * {@code ftol = xtol = tolerance}, {@code gtol = 0}, {@code 100 * (n + 1)} evaluations
+     * and no monitor, which is what lmder1 uses.
+     *
+     * @param monitor null to run without one
+     */
+    public record Settings(double ftol, double xtol, double gtol, int maxEvaluations, Monitor monitor) {
+    }
+
     /** Evaluates the weighted residuals without constructing the Jacobian. */
     public double[] residuals(double[] coordinates) {
         return requireTrace(coordinates).residuals();
@@ -231,7 +260,20 @@ public final class FederOptimizer {
     public Result solve(double[] coordinates, double tolerance) {
         if (!(tolerance > 0.0) || !Double.isFinite(tolerance))
             throw new IllegalArgumentException("solver tolerance must be positive and finite");
+        return solve(coordinates, new Settings(tolerance, tolerance, 0.0,
+                100 * (variables.size() + 1), null));
+    }
+
+    /** Solves the configured goals with explicit stopping tests. */
+    public Result solve(Settings settings) {
+        return solve(initialCoordinates(), settings);
+    }
+
+    /** Solves from explicit offsets relative to the original geometry. */
+    public Result solve(double[] coordinates, Settings settings) {
         int m = goals.size(), n = variables.size();
+        if (settings.maxEvaluations() <= 0)
+            throw new IllegalArgumentException("solver evaluation limit must be positive");
         double[] x = coordinates.clone();
         Trial initial = requireTrace(x);
         double initialNorm = 0.0;
@@ -244,6 +286,7 @@ public final class FederOptimizer {
         MinPack.Lmder_Function function = new MinPack.Lmder_Function() {
             private double[] lastCoordinates = x.clone();
             private Trial lastTrial = initial;
+            private int evaluations = 1;
 
             @Override
             public boolean hasJacobian() {
@@ -253,9 +296,13 @@ public final class FederOptimizer {
             @Override
             public int apply(int rows, int columns, double[] coordinates, double[] fvec,
                              double[] fjac, int ldfjac, int iflag) {
+                // Before anything is traced: x and fvec are the accepted point here.
+                if (iflag == 0)
+                    return settings.monitor().iteration(evaluations, fvec) ? 0 : STOPPED;
                 if (!Arrays.equals(lastCoordinates, coordinates)) {
                     lastTrial = trace(coordinates);
                     lastCoordinates = coordinates.clone();
+                    evaluations++;
                 }
                 if (iflag == 1) {
                     if (lastTrial == null) {
@@ -279,9 +326,15 @@ public final class FederOptimizer {
 
         double[] fvec = new double[m];
         double[] fjac = new double[m * n];
-        double[] workspace = new double[5 * n + m];
-        int status = MinPack.lmder1(function, m, n, x, fvec, fjac, m, tolerance,
-                new int[n], workspace, workspace.length);
+        double[] diag = new double[n];
+        // The call lmder1 makes, except that a monitor asks for the per-iteration callback.
+        int status = MinPack.lmder(function, m, n, x, fvec, fjac, m,
+                settings.ftol(), settings.xtol(), settings.gtol(), settings.maxEvaluations(),
+                diag, 1, 100.0, settings.monitor() == null ? 0 : 1,
+                new int[1], new int[1], new int[n], new double[n],
+                new double[n], new double[n], new double[n], new double[m], 0.0);
+        if (status == 8)
+            status = 4;             // as lmder1 reports it
         Trial accepted = requireTrace(x);
         return new Result(copySystem(accepted.system()), x, accepted.residuals(), status);
     }

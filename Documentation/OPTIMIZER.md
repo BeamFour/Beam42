@@ -88,6 +88,7 @@ fields        0  0.3  0.7  1.0
 | `check-spot-apertures` | Whether Gaussian-quadrature spot rays are stopped by surface apertures. | `yes` |
 | `solver ftol\|xtol\|gtol <value>` | One of the solver's stopping tolerances, for this trial only. See below. | the solver's own |
 | `solver max-evaluations <n>` | Trial steps the solver may take before it gives up. See below. | `100 * (variables + 1)` |
+| `solver time-limit <seconds>` | Stop the solve after this long and keep the best design so far. See below. | none |
 
 ### Wavelengths
 
@@ -138,6 +139,7 @@ solver ftol             1.0E-8
 solver xtol             1.0E-5
 solver gtol             0
 solver max-evaluations  500
+solver time-limit       120
 ```
 
 | Setting | Stopping criterion | Default |
@@ -146,6 +148,7 @@ solver max-evaluations  500
 | `xtol` | The scaled change in the variables is sufficiently small. | `0` (disabled) |
 | `gtol` | Residuals are sufficiently close to orthogonal to every Jacobian column. | about `1.49E-8` |
 | `max-evaluations` | The trial-step budget is reached. | `100 * (variables + 1)` |
+| `time-limit` | This many seconds have passed since the solve started. | none |
 
 Raise `max-evaluations` if the solver reaches its budget while the merit is still
 improving. Smaller tolerances ask for stricter convergence. Keep `xtol` disabled unless
@@ -153,7 +156,21 @@ you want small parameter steps to stop the run; ray-trace noise can make these s
 
 The budget excludes evaluations used to estimate derivatives, so the total number of
 merit evaluations can be much larger. Run with `--verbose` to see the settings and
-iteration progress. See [Solver stopping criteria](OPTIMIZER_NOTES.md#solver-stopping-criteria)
+iteration progress.
+
+`time-limit` is checked at the start of each iteration, so the solve can run past it by
+up to one iteration. The design the solver last accepted is kept and written as usual,
+and the status line ends with `(stopped at the time limit)`. In a pipeline, a stage
+that reaches its limit passes its design on to the next stage.
+
+Pressing Ctrl-C during `--optimize <n>` does the same: the solve stops at its next
+iteration, the prescription is written, and the report is skipped. A pipeline stops
+after the stage that was interrupted. Ctrl-C during the report ends the run at once.
+This relies on the JVM receiving Ctrl-C as a console event. If the process is killed
+some other way, for example by a signal from a Git Bash `kill`, nothing is written.
+
+The Feder backend has different defaults: `ftol` and `xtol` are `1.0E-5` and `gtol`
+is `0`. `max-evaluations` and `time-limit` default as above. See [Solver stopping criteria](OPTIMIZER_NOTES.md#solver-stopping-criteria)
 for implementation details.
 
 ## Variables

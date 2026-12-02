@@ -1355,6 +1355,7 @@ solver ftol             1.0E-8
 solver xtol             1.0E-5
 solver gtol             0
 solver max-evaluations  500
+solver time-limit       120
 ```
 
 | Setting | Stops the solve when | Default |
@@ -1363,11 +1364,24 @@ solver max-evaluations  500
 | `xtol` | the variables stop moving: one iteration changes the varied curvatures, thicknesses and aspheric terms by less than this, relative to their own size. It measures the step in the design, not in the merit | `0`, which never stops it: ray-trace noise makes late steps tiny |
 | `gtol` | the gradient is this flat | the square root of the machine epsilon |
 | `max-evaluations` | the solver has taken this many trial steps | `100 * (variables + 1)` |
+| `time-limit` | this many seconds have passed since the solve started | none |
 
 `max-evaluations` is the `maxfev` of lmder, and it counts trial steps only. The
 Jacobian probes around them, two per variable per iteration, are not counted, so a
 solve costs far more evaluations of the merit than this number suggests. Run with
 `--verbose` to see the tolerances in use and one line per iteration.
+
+`time-limit` and Ctrl-C are both checked in lmder's per-iteration callback, which
+returns `SolveStop.STATUS` (-2) to end the solve. lmder then returns that status with
+x at the last accepted point, which is written to the prescription. LensTool2 receives
+Ctrl-C through a JVM shutdown hook that sets `SolveStop.interrupt()` and waits up to
+120 seconds for the trial result to be written; the report is skipped. Log messages
+after Ctrl-C are lost, because java.util.logging closes its handlers at shutdown.
+
+The Feder backend reads the same settings. A setting left at its default uses the
+Feder defaults instead, which are what lmder1 used before these settings applied to
+Feder: `ftol` and `xtol` `1.0E-5`, `gtol` `0`. A stopped Feder solve returns
+`FederOptimizer.STOPPED`, also -2.
 
 ## Aspheric coefficient scaling
 

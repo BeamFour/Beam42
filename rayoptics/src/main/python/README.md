@@ -80,7 +80,8 @@ and OPD is compared in waves on both sides.
 `feder_opd_fans` asserts the same OPD literals against `org.redukti.feder`, which computes
 them from Feder's published equations rather than from the ported ray-optics code. Since the
 values came from upstream, that measures the Feder implementation against something
-independent of it. It is emitted only where every surface is within Feder's form — a conic
+independent of it. Each fan is also compared with the Java OPD fan traced from the same
+launches and reference sphere, to an absolute 1e-8 waves. It is emitted only where every surface is within Feder's form — a conic
 plus a series in even powers of the aperture starting at r⁴ — and only for the reference
 wavelength; a skipped lens gets a comment saying which surfaces are outside it. At the time
 of writing the Canon EF 50/1.0L is skipped for its r² terms and the Sigma 14-24 for its

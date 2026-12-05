@@ -34,6 +34,11 @@ public class JavaTestWriter {
      */
     private static final String SOLVER_TOL = "1.0e-6";
     /**
+     * Absolute tolerance, in waves, between Feder's OPD and ours when both use the same
+     * launches and reference sphere.
+     */
+    private static final String SAME_LAUNCH_TOL = "1e-8";
+    /**
      * Ray data cannot be compared more tightly than the starting ray it is
      * traced from, and that starting ray comes from two iterated results.
      * trace_base aims through Field.aim_info, which iterate_ray solves for, and
@@ -299,7 +304,8 @@ public class JavaTestWriter {
      * <p>
      * At {@link #SOLVER_TOL}, for the reason the ray data uses it: Feder is traced from the
      * same iterated launches, so it cannot agree with upstream more tightly than they do.
-     * Against our own OPD the agreement is a few times 1e-9 waves.
+     * Against our own OPD from the same launches the agreement is a few times 1e-9 waves,
+     * and each fan asserts that at {@link #SAME_LAUNCH_TOL}.
      * <p>
      * Emitted only where every surface is within Feder's form, which is a conic plus a
      * series in even powers of the aperture starting at r^4. An even A2 asphere carries an
@@ -355,6 +361,10 @@ public class JavaTestWriter {
               .append("        var feder").append(tag)
               .append(" = FederOpdComparison.evaluate(opm, opd").append(tag)
               .append(", FederOpdComparison.referenceGeometry(opm, ").append(fi).append("), coefs);\n")
+              .append("        Assertions.assertArrayEquals(opd").append(tag)
+              .append(".fan_y.stream().mapToDouble(Double::doubleValue).toArray(),\n")
+              .append("                feder").append(tag).append(", ").append(SAME_LAUNCH_TOL)
+              .append(", \"same-launch OPD ").append(tag).append("\");\n")
               .append("        Assertions.assertEquals(").append(fan.getValue().size())
               .append(", feder").append(tag).append(".length, \"feder fan ")
               .append(fan.getKey()).append(" ray count\");\n");

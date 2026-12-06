@@ -29,8 +29,12 @@ class FederNoctNikkorTrialTest {
     private static final Path LENS = Path.of("Examples/jfotoptix/nikkor-58mm-f1.2/version5/Noct-Nikkor-58mmf1.2.txt");
 
     private static OptimizationBuilder builder() throws Exception {
+        return builder(6);
+    }
+
+    private static OptimizationBuilder builder(int trial) throws Exception {
         var path = Files.isRegularFile(LENS) ? LENS : Path.of("..").resolve(LENS);
-        return OptimizationTrial.read(Files.readString(path), 6, true);
+        return OptimizationTrial.read(Files.readString(path), trial, true);
     }
 
     private static FederOptimizationBackend.Setup capture(int rings) throws Exception {
@@ -80,6 +84,56 @@ class FederNoctNikkorTrialTest {
                 assertEquals((plus[row] - minus[row]) / (2 * step),
                         evaluation.jacobian()[row + col * rows], 2e-5, "row " + row + ", column " + col);
         }
+    }
+
+    /**
+     * Trial 7 solved as {@code LensTool2 --optimize 7 --optimize-backend feder} solves it,
+     * to the design that run produced. A regression test for the whole Feder path: trial
+     * setup, trace, MTF goals, Jacobian and the MINPACK solve. It takes several seconds.
+     * <p>
+     * The solve is deterministic, so a change that leaves the arithmetic as it was keeps
+     * these values to the last bit. A change that only regroups the arithmetic moves them
+     * in the last bits at the start, and the solve can carry that further; check that the
+     * final SSE is no worse before recapturing.
+     */
+    @Test
+    void trialSevenSolvesToTheRecordedDesign() throws Exception {
+        var builder = builder(7);
+        var setup = builder.buildFeder();
+        var optimizer = setup.optimizer();
+        assertEquals(30, setup.variableCount());
+        assertEquals(105, setup.goals().size());
+        double before = squaredNorm(optimizer.residuals(optimizer.initialCoordinates()));
+        assertEquals(4.1566148415028765, before, 1e-12 * before, "starting SSE");
+
+        var result = setup.solveAndApply();
+        assertEquals(1, result.status(), "MINPACK status");
+        double after = squaredNorm(result.residuals());
+        assertEquals(0.1843589733624081, after, 1e-9 * after, "final SSE");
+
+        double[] radius = {85.33825939559385, 0.0, 34.35655532941347, 73.22540582838549,
+                126.12739098373478, 23.314307613828483, 0.0, -23.59542850159417,
+                301.43113454837544, -38.022011676571545, -404.26628536526863,
+                -54.52212455467882, 206.36940637611028, -100.72230908995145};
+        double[] thickness = {6.6288121835165805, 0.10001489596838839, 9.672381257764545,
+                1.5510533822817905, 2.9383592714293276, 8.054996786075789, 7.721312193740477,
+                1.5760732273527784, 8.071103331102645, 0.14920467733318893, 5.9462370420944035,
+                0.0, 3.953138941671847, 37.96735467958088};
+        var surfaces = builder.prescription()._surfaces;
+        assertEquals(radius.length, surfaces.length);
+        for (int i = 0; i < surfaces.length; i++) {
+            assertClose(radius[i], surfaces[i]._radius, "radius of surface " + (i + 1));
+            assertClose(thickness[i], surfaces[i]._thickness, "thickness after surface " + (i + 1));
+        }
+        assertClose(-1.5701857123988074, surfaces[0]._k, "conic of surface 1");
+        double[] coefficients = {0.0, 3.9786328736096415E-7, -6.863424532603982E-10,
+                1.6390159435414466E-12, -1.1542058933368195E-15};
+        for (int j = 0; j < coefficients.length; j++)
+            assertClose(coefficients[j], surfaces[0]._coeffs[j], "coefficient " + j + " of surface 1");
+    }
+
+    private static void assertClose(double expected, double actual, String message) {
+        assertEquals(expected, actual, 1e-9 * Math.abs(expected), message);
     }
 
     /** Trial setup emits sagittal and tangential goals in field order for each frequency. */

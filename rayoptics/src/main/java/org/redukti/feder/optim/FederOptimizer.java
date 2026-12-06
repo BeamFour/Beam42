@@ -32,8 +32,10 @@ public final class FederOptimizer {
     private final List<FederRadialClearance> clearances;
     private final List<ContrastCentering> contrastCentering;
     private final int[] centeringByRow;
-    /** Per-ray cumulative matrices, refilled by each Jacobian evaluation. */
-    private final FederCumulative[] cumulative;
+    /** One ray's cumulative matrices, refilled for each ray of each Jacobian evaluation. */
+    private FederCumulative cumulative;
+    /** Image-plane ray derivatives, one set per variable, refilled by each Jacobian evaluation. */
+    private final ImagePlaneRayDerivatives[] rayDerivatives;
 
     public FederOptimizer(FederSystem system, List<RayLaunch> launches,
                           List<FederVariable> variables, List<FederGoal> goals) {
@@ -86,8 +88,11 @@ public final class FederOptimizer {
         this.wavelengths = wavelengths.stream()
                 .map(w -> new Wavelength(copySystem(w.system()), w.launches(), w.startTerms())).toList();
         rayCount = this.wavelengths.stream().mapToInt(w -> w.launches().size()).sum();
-        cumulative = new FederCumulative[rayCount];
         this.variables = List.copyOf(variables);
+        rayDerivatives = new ImagePlaneRayDerivatives[this.variables.size()];
+        for (int j = 0; j < rayDerivatives.length; j++)
+            rayDerivatives[j] = new ImagePlaneRayDerivatives(new double[rayCount], new double[rayCount],
+                    new double[rayCount], new double[rayCount]);
         this.goals = List.copyOf(goals);
         contrast = this.goals.stream().anyMatch(FederGoal.ContrastPair.class::isInstance);
         this.clearances = List.copyOf(clearances);
@@ -456,6 +461,8 @@ public final class FederOptimizer {
 
     private void jacobian(Trial trial, double[] jacobian, int stride) {
         Intercepts rays = trial.rays();
+        // Ray by ray, so each ray's matrices are used for every variable while still in cache.
+        double[] rayDerivative = new double[4];
         for (TraceBlock block : trial.blocks()) {
             for (int i = 0; i < block.count(); i++) {
                 for (int s = 1; s < block.records().size(); s++) {
@@ -463,8 +470,16 @@ public final class FederOptimizer {
                     if (record.xi[i] == 0.0 || record.xiPrime[i] == 0.0)
                         throw new IllegalStateException("singular ray derivative at surface " + s);
                 }
+                cumulative = FederCumulative.of(cumulative, block.system(), block.records(), i);
                 int k = block.offset() + i;
-                cumulative[k] = FederCumulative.of(cumulative[k], block.system(), block.records(), i);
+                for (int j = 0; j < variables.size(); j++) {
+                    cumulative.derivative(variables.get(j).parameter(), rayDerivative);
+                    var derivatives = rayDerivatives[j];
+                    derivatives.y[k] = rayDerivative[0];
+                    derivatives.z[k] = rayDerivative[1];
+                    derivatives.dirY[k] = rayDerivative[2];
+                    derivatives.dirZ[k] = rayDerivative[3];
+                }
             }
         }
         Spot[] spots = new Spot[goals.size()];
@@ -478,18 +493,9 @@ public final class FederOptimizer {
             }
         }
 
-        var derivatives = new ImagePlaneRayDerivatives(new double[rayCount], new double[rayCount],
-                new double[rayCount], new double[rayCount]);
-        double[] rayDerivative = new double[4];
         for (int j = 0; j < variables.size(); j++) {
             FederVariable variable = variables.get(j);
-            for (int i = 0; i < rayCount; i++) {
-                cumulative[i].derivative(variable.parameter(), rayDerivative);
-                derivatives.y[i] = rayDerivative[0];
-                derivatives.z[i] = rayDerivative[1];
-                derivatives.dirY[i] = rayDerivative[2];
-                derivatives.dirZ[i] = rayDerivative[3];
-            }
+            var derivatives = rayDerivatives[j];
             double[] offsets = contrastOffsets(pair ->
                     pairDerivative(trial.blocks(), pair, variable.parameter(), derivatives));
             for (int i = 0; i < goals.size(); i++) {
@@ -564,9 +570,9 @@ public final class FederOptimizer {
     }
 
     /**
-     * Derivatives of the transverse intercepts and direction cosines at the image plane.
-     * Each array is indexed by ray across wavelength blocks and refilled for each
-     * construction parameter (one Jacobian column).
+     * Derivatives of the transverse intercepts and direction cosines at the image plane
+     * for one construction parameter (one Jacobian column). Each array is indexed by ray
+     * across wavelength blocks.
      */
     private record ImagePlaneRayDerivatives(double[] y, double[] z, double[] dirY, double[] dirZ) {
     }

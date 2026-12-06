@@ -3,6 +3,7 @@
 // License GPL v3
 package org.redukti.feder;
 
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -41,6 +42,8 @@ public final class FederCumulative {
     private final double[][] c;
     /** {@code C_i'} of Eq. (6.8). */
     private final double[][] cPrime;
+    /** Scratch for one direct term of Table II; makes an instance single-threaded. */
+    private final double[] term = new double[4];
 
     private FederCumulative(FederSystem system, List<FederTrace.Surface> records, int ray,
                             double[][] c, double[][] cPrime) {
@@ -92,39 +95,42 @@ public final class FederCumulative {
         return total;
     }
 
-    /** Overwrites the first four entries of a caller-owned derivative buffer. */
+    /**
+     * Overwrites the first four entries of a caller-owned derivative buffer with
+     * {@code (D_p y, D_p z, D_p Y, D_p Z)}.
+     */
     public void derivative(FederPerturbation.Parameter p, double[] total) {
-        java.util.Arrays.fill(total, 0, 4, 0.0);
+        Arrays.fill(total, 0, 4, 0.0);
         int s = p.surface();
 
         if (p instanceof FederPerturbation.Separation) {
             // Eq. (4.13): one product. The separation appears only in the transfer out of
             // the surface it follows.
-            accumulate(total, c[s + 1],
-                    FederPerturbation.directTransfer(system, records, s + 1, ray, p));
+            if (FederPerturbation.directTransfer(system, records, s + 1, ray, p, term))
+                accumulate(total, c[s + 1], term);
             return;
         }
         if (p instanceof FederPerturbation.Index) {
             // Eq. (4.12): two products. The index is the one leaving surface s and
             // entering surface s + 1, so it acts in both refractions.
-            accumulate(total, cPrime[s],
-                    FederPerturbation.directRefraction(system, records, s, ray, p));
-            accumulate(total, cPrime[s + 1],
-                    FederPerturbation.directRefraction(system, records, s + 1, ray, p));
+            if (FederPerturbation.directRefraction(system, records, s, ray, p, term))
+                accumulate(total, cPrime[s], term);
+            if (FederPerturbation.directRefraction(system, records, s + 1, ray, p, term))
+                accumulate(total, cPrime[s + 1], term);
             return;
         }
         // Eq. (4.14): three products for a shape parameter, which moves where the ray
         // lands on the surface, how it refracts there, and where it leaves from.
-        accumulate(total, c[s],
-                FederPerturbation.directTransfer(system, records, s, ray, p));
-        accumulate(total, cPrime[s],
-                FederPerturbation.directRefraction(system, records, s, ray, p));
-        accumulate(total, c[s + 1],
-                FederPerturbation.directTransfer(system, records, s + 1, ray, p));
+        if (FederPerturbation.directTransfer(system, records, s, ray, p, term))
+            accumulate(total, c[s], term);
+        if (FederPerturbation.directRefraction(system, records, s, ray, p, term))
+            accumulate(total, cPrime[s], term);
+        if (FederPerturbation.directTransfer(system, records, s + 1, ray, p, term))
+            accumulate(total, c[s + 1], term);
     }
 
     private static void accumulate(double[] total, double[] matrix, double[] term) {
-        if (term == null || matrix == null)
+        if (matrix == null)
             return;
         for (int row = 0; row < 4; row++) {
             double sum = 0.0;

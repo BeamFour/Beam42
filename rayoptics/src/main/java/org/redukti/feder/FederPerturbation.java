@@ -95,6 +95,17 @@ public final class FederPerturbation {
     /** Table I's transfer block for the step into surface {@code i}. */
     public static Transfer transfer(FederSystem system, List<FederTrace.Surface> records,
                                     int i, int ray) {
+        double[] m = new double[8];
+        transfer(system, records, i, ray, m);
+        return new Transfer(m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7]);
+    }
+
+    /**
+     * Table I's transfer block for the step into surface {@code i}, written to the first
+     * eight entries of {@code m} in the order of {@link Transfer}'s components.
+     */
+    public static void transfer(FederSystem system, List<FederTrace.Surface> records,
+                                int i, int ray, double[] m) {
         FederTrace.Surface from = records.get(i - 1);        // Feder's subscript 0
         FederTrace.Surface at = records.get(i);              // Feder's subscript 1
 
@@ -111,20 +122,30 @@ public final class FederPerturbation {
         double r = dirX0 * xi1;
         double a1y = at.ay[ray], a1z = at.az[ray];
 
-        return new Transfer(
-                (e1x * xi0Prime - dirZ0 * b) / q,
-                dirY0 * b / q,
-                l0 * (e1x + dirZ0 * a1y) / r,
-                -l0 * dirY0 * a1y / r,
-                dirZ0 * a / q,
-                (e1x * xi0Prime - dirY0 * a) / q,
-                l0 * dirZ0 * a1z / r,
-                l0 * (e1x - dirY0 * a1z) / r);
+        m[0] = (e1x * xi0Prime - dirZ0 * b) / q;
+        m[1] = dirY0 * b / q;
+        m[2] = l0 * (e1x + dirZ0 * a1y) / r;
+        m[3] = -l0 * dirY0 * a1y / r;
+        m[4] = dirZ0 * a / q;
+        m[5] = (e1x * xi0Prime - dirY0 * a) / q;
+        m[6] = l0 * dirZ0 * a1z / r;
+        m[7] = l0 * (e1x - dirY0 * a1z) / r;
     }
 
     /** Table I's refraction block at surface {@code i}. */
     public static Refraction refraction(FederSystem system,
                                         List<FederTrace.Surface> records, int i, int ray) {
+        double[] m = new double[8];
+        refraction(system, records, i, ray, m);
+        return new Refraction(m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7]);
+    }
+
+    /**
+     * Table I's refraction block at surface {@code i}, written to the first eight entries
+     * of {@code m} in the order of {@link Refraction}'s components.
+     */
+    public static void refraction(FederSystem system, List<FederTrace.Surface> records,
+                                  int i, int ray, double[] m) {
         FederTrace.Surface from = records.get(i - 1);
         FederTrace.Surface at = records.get(i);
         FederSurface surface = system.surfaces[i];
@@ -145,15 +166,14 @@ public final class FederPerturbation {
 
         // Table I gives the derivative of the column quantity with respect to the row
         // quantity, so the Y row of this matrix is read down the table's Y_1 column.
-        return new Refraction(
-                (j * y1 * y1 - f1 * (dirX1 - e1z * a1yPrime)) * g1 / xi1Prime,
-                (j * y1 * z1 - f1 * e1y * a1yPrime) * g1 / xi1Prime,
-                (nu * dirX1 * xi1 + g1 * e1z * a1yPrime) / s,
-                -g1 * e1y * a1yPrime / s,
-                (j * y1 * z1 + f1 * e1z * a1zPrime) * g1 / xi1Prime,
-                (j * z1 * z1 - f1 * (dirX1 + e1y * a1zPrime)) * g1 / xi1Prime,
-                g1 * e1z * a1zPrime / s,
-                (nu * dirX1 * xi1 - g1 * e1y * a1zPrime) / s);
+        m[0] = (j * y1 * y1 - f1 * (dirX1 - e1z * a1yPrime)) * g1 / xi1Prime;
+        m[1] = (j * y1 * z1 - f1 * e1y * a1yPrime) * g1 / xi1Prime;
+        m[2] = (nu * dirX1 * xi1 + g1 * e1z * a1yPrime) / s;
+        m[3] = -g1 * e1y * a1yPrime / s;
+        m[4] = (j * y1 * z1 + f1 * e1z * a1zPrime) * g1 / xi1Prime;
+        m[5] = (j * z1 * z1 - f1 * (dirX1 + e1y * a1zPrime)) * g1 / xi1Prime;
+        m[6] = g1 * e1z * a1zPrime / s;
+        m[7] = (nu * dirX1 * xi1 - g1 * e1y * a1zPrime) / s;
     }
 
     /**

@@ -32,6 +32,8 @@ public final class FederOptimizer {
     private final List<FederRadialClearance> clearances;
     private final List<ContrastCentering> contrastCentering;
     private final int[] centeringByRow;
+    /** Per-ray cumulative matrices, refilled by each Jacobian evaluation. */
+    private final FederCumulative[] cumulative;
 
     public FederOptimizer(FederSystem system, List<RayLaunch> launches,
                           List<FederVariable> variables, List<FederGoal> goals) {
@@ -84,6 +86,7 @@ public final class FederOptimizer {
         this.wavelengths = wavelengths.stream()
                 .map(w -> new Wavelength(copySystem(w.system()), w.launches(), w.startTerms())).toList();
         rayCount = this.wavelengths.stream().mapToInt(w -> w.launches().size()).sum();
+        cumulative = new FederCumulative[rayCount];
         this.variables = List.copyOf(variables);
         this.goals = List.copyOf(goals);
         contrast = this.goals.stream().anyMatch(FederGoal.ContrastPair.class::isInstance);
@@ -453,7 +456,6 @@ public final class FederOptimizer {
 
     private void jacobian(Trial trial, double[] jacobian, int stride) {
         Intercepts rays = trial.rays();
-        FederCumulative[] cumulative = new FederCumulative[rayCount];
         for (TraceBlock block : trial.blocks()) {
             for (int i = 0; i < block.count(); i++) {
                 for (int s = 1; s < block.records().size(); s++) {
@@ -461,7 +463,8 @@ public final class FederOptimizer {
                     if (record.xi[i] == 0.0 || record.xiPrime[i] == 0.0)
                         throw new IllegalStateException("singular ray derivative at surface " + s);
                 }
-                cumulative[block.offset() + i] = FederCumulative.of(block.system(), block.records(), i);
+                int k = block.offset() + i;
+                cumulative[k] = FederCumulative.of(cumulative[k], block.system(), block.records(), i);
             }
         }
         Spot[] spots = new Spot[goals.size()];

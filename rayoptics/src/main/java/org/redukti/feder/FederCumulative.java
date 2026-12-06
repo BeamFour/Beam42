@@ -87,15 +87,22 @@ public final class FederCumulative {
      * @return {@code (D_p y, D_p z, D_p Y, D_p Z)}
      */
     public double[] derivative(FederPerturbation.Parameter p) {
-        int s = p.surface();
         double[] total = new double[4];
+        derivative(p, total);
+        return total;
+    }
+
+    /** Overwrites the first four entries of a caller-owned derivative buffer. */
+    public void derivative(FederPerturbation.Parameter p, double[] total) {
+        java.util.Arrays.fill(total, 0, 4, 0.0);
+        int s = p.surface();
 
         if (p instanceof FederPerturbation.Separation) {
             // Eq. (4.13): one product. The separation appears only in the transfer out of
             // the surface it follows.
             accumulate(total, c[s + 1],
                     FederPerturbation.directTransfer(system, records, s + 1, ray, p));
-            return total;
+            return;
         }
         if (p instanceof FederPerturbation.Index) {
             // Eq. (4.12): two products. The index is the one leaving surface s and
@@ -104,7 +111,7 @@ public final class FederCumulative {
                     FederPerturbation.directRefraction(system, records, s, ray, p));
             accumulate(total, cPrime[s + 1],
                     FederPerturbation.directRefraction(system, records, s + 1, ray, p));
-            return total;
+            return;
         }
         // Eq. (4.14): three products for a shape parameter, which moves where the ray
         // lands on the surface, how it refracts there, and where it leaves from.
@@ -114,7 +121,6 @@ public final class FederCumulative {
                 FederPerturbation.directRefraction(system, records, s, ray, p));
         accumulate(total, c[s + 1],
                 FederPerturbation.directTransfer(system, records, s + 1, ray, p));
-        return total;
     }
 
     private static void accumulate(double[] total, double[] matrix, double[] term) {

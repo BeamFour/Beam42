@@ -475,11 +475,18 @@ public final class FederOptimizer {
             }
         }
 
-        double[][] derivatives = new double[rayCount][];
+        var derivatives = new ImagePlaneRayDerivatives(new double[rayCount], new double[rayCount],
+                new double[rayCount], new double[rayCount]);
+        double[] rayDerivative = new double[4];
         for (int j = 0; j < variables.size(); j++) {
             FederVariable variable = variables.get(j);
-            for (int i = 0; i < rayCount; i++)
-                derivatives[i] = cumulative[i].derivative(variable.parameter());
+            for (int i = 0; i < rayCount; i++) {
+                cumulative[i].derivative(variable.parameter(), rayDerivative);
+                derivatives.y[i] = rayDerivative[0];
+                derivatives.z[i] = rayDerivative[1];
+                derivatives.dirY[i] = rayDerivative[2];
+                derivatives.dirZ[i] = rayDerivative[3];
+            }
             double[] offsets = contrastOffsets(pair ->
                     pairDerivative(trial.blocks(), pair, variable.parameter(), derivatives));
             for (int i = 0; i < goals.size(); i++) {
@@ -488,11 +495,11 @@ public final class FederOptimizer {
                 if (goal instanceof FederGoal.SpotRms spot) {
                     derivative = spotDerivative(rays, spot, spots[i], derivatives);
                 } else if (goal instanceof FederGoal.GeometricMtf mtf) {
-                    int axis = mtf.axis() == FederGoal.Axis.Y ? 0 : 1;
+                    double[] axis = mtf.axis() == FederGoal.Axis.Y ? derivatives.y : derivatives.z;
                     derivative = 0.0;
                     for (int k = 0; k < mtf.samples().size(); k++)
                         derivative += mtfSensitivities[i][k]
-                                * derivatives[mtf.samples().get(k).ray()][axis];
+                                * axis[mtf.samples().get(k).ray()];
                 } else if (goal instanceof FederGoal.ContrastPair pair) {
                     derivative = pairDerivative(trial.blocks(), pair, variable.parameter(), derivatives);
                     if (centeringByRow[i] >= 0)
@@ -520,9 +527,8 @@ public final class FederOptimizer {
                             .fNumberDerivative(fNumber.stopHeight());
                 } else {
                     var aberration = (FederGoal.RayAberration) goal;
-                    int axis = aberration.axis() == FederGoal.Axis.Y ? 0 : 1;
-                    derivative = derivatives[aberration.ray()][axis]
-                            - derivatives[aberration.referenceRay()][axis];
+                    double[] axis = aberration.axis() == FederGoal.Axis.Y ? derivatives.y : derivatives.z;
+                    derivative = axis[aberration.ray()] - axis[aberration.referenceRay()];
                 }
                 double scaled = Math.sqrt(goal.weight()) * variable.scale() * derivative;
                 if (!Double.isFinite(scaled))
@@ -554,13 +560,21 @@ public final class FederOptimizer {
                 - contrastPath(block, pair, pair.reference())) / pair.wavelength();
     }
 
+    /**
+     * Derivatives of the transverse intercepts and direction cosines at the image plane.
+     * Each array is indexed by ray across wavelength blocks and refilled for each
+     * construction parameter (one Jacobian column).
+     */
+    private record ImagePlaneRayDerivatives(double[] y, double[] z, double[] dirY, double[] dirZ) {
+    }
+
     private static double pairDerivative(List<TraceBlock> blocks, FederGoal.ContrastPair pair,
-                                         FederPerturbation.Parameter parameter, double[][] derivatives) {
+                                         FederPerturbation.Parameter parameter, ImagePlaneRayDerivatives derivatives) {
         var block = blocks.get(pair.band());
         return (contrastDerivative(block, pair, pair.partner(), parameter,
-                derivatives[block.offset() + pair.partner()])
+                derivatives)
                 - contrastDerivative(block, pair, pair.reference(), parameter,
-                derivatives[block.offset() + pair.reference()])) / pair.wavelength();
+                derivatives)) / pair.wavelength();
     }
 
     private static double dotRows(List<Integer> rows, double[] left, double[] right, int offset) {
@@ -584,14 +598,15 @@ public final class FederOptimizer {
 
     // Differentiate the shared-centre extension with the launch, centre, radius and image index fixed.
     private static double contrastDerivative(TraceBlock block, FederGoal.ContrastPair pair, int ray,
-                                             FederPerturbation.Parameter parameter, double[] d) {
+                                             FederPerturbation.Parameter parameter, ImagePlaneRayDerivatives d) {
         var image = block.image();
+        int i = block.offset() + ray;
         double y = image.y[ray] - pair.imageY(), z = image.z[ray] - pair.imageZ();
         double along = y * image.dirY[ray] + z * image.dirZ[ray];
-        double direction = y * d[2] + z * d[3];
-        double dAlong = d[0] * image.dirY[ray] + d[1] * image.dirZ[ray] + direction;
+        double direction = y * d.dirY[i] + z * d.dirZ[i];
+        double dAlong = d.y[i] * image.dirY[ray] + d.z[i] * image.dirZ[ray] + direction;
         double q = y * y + z * z - along * along;
-        double dCorrection = (y * d[0] + z * d[1] - along * dAlong) /
+        double dCorrection = (y * d.y[i] + z * d.z[i] - along * dAlong) /
                 Math.sqrt(pair.radius() * pair.radius() - q);
         // The projected intercept motion cancels the image term in the optical path derivative.
         return imageIndex(block.system()) * (direction - dCorrection)
@@ -663,21 +678,21 @@ public final class FederOptimizer {
     }
 
     private static double spotDerivative(Intercepts rays, FederGoal.SpotRms goal,
-                                         Spot spot, double[][] derivatives) {
+                                         Spot spot, ImagePlaneRayDerivatives derivatives) {
         if (spot.rms() == 0.0)
             return 0.0; // Use the zero subgradient at a collapsed spot.
         double dy = 0.0, dz = 0.0;
         for (var sample : goal.centroidSamples()) {
-            dy += sample.weight() * derivatives[sample.ray()][0];
-            dz += sample.weight() * derivatives[sample.ray()][1];
+            dy += sample.weight() * derivatives.y[sample.ray()];
+            dz += sample.weight() * derivatives.z[sample.ray()];
         }
         dy /= spot.centroidWeight();
         dz /= spot.centroidWeight();
         double sum = 0.0;
         for (var sample : goal.samples()) {
             int i = sample.ray();
-            sum += sample.weight() * ((rays.y[i] - spot.y()) * (derivatives[i][0] - dy)
-                    + (rays.z[i] - spot.z()) * (derivatives[i][1] - dz));
+            sum += sample.weight() * ((rays.y[i] - spot.y()) * (derivatives.y[i] - dy)
+                    + (rays.z[i] - spot.z()) * (derivatives.z[i] - dz));
         }
         return sum / (spot.totalWeight() * spot.rms());
     }

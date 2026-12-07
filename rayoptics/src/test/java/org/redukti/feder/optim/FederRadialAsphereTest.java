@@ -4,6 +4,7 @@
 package org.redukti.feder.optim;
 
 import org.junit.jupiter.api.Test;
+import org.redukti.feder.FederSurface;
 import org.redukti.importers.obench.OpticalBenchDataImporter;
 import org.redukti.optim.OptimizationBuilder;
 import org.redukti.spec.Prescription;
@@ -11,6 +12,8 @@ import org.redukti.spec.SurfaceType;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -65,17 +68,37 @@ class FederRadialAsphereTest {
         assertNotEquals(0.0, prescription._surfaces[5]._coeffs[2]);
     }
 
+    /**
+     * Surfaces 5 and 6 have strongly cancelling terms, so the intersection iteration can
+     * stall on rounding a little above its regular tolerance. Before the stall was
+     * accepted, about 1% of small steps were rejected as failed traces, including the
+     * first two listed here.
+     */
     @Test
     void radialStepsNearIntersectionToleranceStillTrace() throws Exception {
         var optimizer = builder(prescription()).buildFeder().optimizer();
         double[] x = optimizer.initialCoordinates();
+        int rows = optimizer.residuals(x).length;
 
-        // Surface 5 A4 and A5 each stalled just above the regular sag tolerance.
-        x[1] = -1e-7;
-        optimizer.residuals(x);
-        x[1] = 0.0;
-        x[2] = -1e-4;
-        optimizer.residuals(x);
+        List<double[]> steps = new ArrayList<>();
+        steps.add(new double[]{1, -1e-7});          // surface 5 A4
+        steps.add(new double[]{2, -1e-4});          // surface 5 A5
+        for (int column = 0; column < x.length; column++)
+            for (int k = 0; k < 20; k++) {
+                double h = Math.pow(10.0, -9.0 + 6.0 * k / 19.0);
+                steps.add(new double[]{column, h});
+                steps.add(new double[]{column, -h});
+            }
+        for (double[] step : steps) {
+            int column = (int) step[0];
+            x[column] = step[1];
+            String where = "column " + column + " at " + step[1];
+            double[] residuals = assertDoesNotThrow(() -> optimizer.residuals(x), where);
+            assertEquals(rows, residuals.length, where);
+            for (double residual : residuals)
+                assertTrue(Double.isFinite(residual), where);
+            x[column] = 0.0;
+        }
     }
 
     @Test
@@ -169,6 +192,18 @@ class FederRadialAsphereTest {
                 .varyAsphericCoefficient(28, 0);
         var error = assertThrows(IllegalArgumentException.class, builder::buildFeder);
         assertTrue(error.getMessage().contains("EVEN A2"), error.getMessage());
+    }
+
+    /** The rounding scale of the sag sum adds the terms without letting them cancel. */
+    @Test
+    void deformationMagnitudeSumsTheTermsWithoutCancelling() {
+        var surface = FederSurface.ofRadialPolynomial(0.0, 1.0,
+                new double[]{0, 0, 2e-4, -3e-5, 5e-6}, 0.0, 1.0);
+        double u = 4.0, r = 2.0;
+        double[] terms = {2e-4 * r * r * r, -3e-5 * u * u, 5e-6 * u * u * r};
+        assertEquals(terms[0] + terms[1] + terms[2], surface.deformation(u), 1e-18);
+        assertEquals(Math.abs(terms[0]) + Math.abs(terms[1]) + Math.abs(terms[2]),
+                surface.deformationMagnitude(u), 1e-18);
     }
 
     private static double slot(double[] coefficients, int slot) {

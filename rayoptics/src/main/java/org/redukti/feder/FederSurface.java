@@ -156,6 +156,28 @@ public final class FederSurface {
         return sum;
     }
 
+    /**
+     * The sum of the absolute values of the terms of {@link #deformation}. Rounding in
+     * that sum is proportional to this rather than to the result, which can be much
+     * smaller when the terms cancel.
+     */
+    public double deformationMagnitude(double u) {
+        double sum = 0.0;
+        double power = u * u;
+        for (double coefficient : a) {
+            sum += Math.abs(coefficient * power);
+            power *= u;
+        }
+        if (odd.length > 0) {
+            power = u * Math.sqrt(u);
+            for (double coefficient : odd) {
+                sum += Math.abs(coefficient * power);
+                power *= u;
+            }
+        }
+        return sum;
+    }
+
     /** {@code A' = sum j*A(j)*u^(j-1)}, Eq. (1.14). */
     public double deformationSlope(double u) {
         double sum = 0.0;

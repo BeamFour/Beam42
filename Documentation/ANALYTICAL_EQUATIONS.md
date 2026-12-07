@@ -637,6 +637,101 @@ balance consumes the centered, weighted rows and their derivatives.
 `FederOptimizer.contrastOffsets` applies the same weighted mean to the raw
 OPDs and to each analytic Jacobian column.
 
+## Radial polynomial aspheres with odd and even powers
+
+This proposed extension uses Feder's transfer and refraction recursion for
+a conic plus a polynomial in the radial coordinate
+$r=\sqrt{y^2+z^2}$. See Feder (1968),
+[doi:10.1364/JOSA.58.001494](https://doi.org/10.1364/JOSA.58.001494).
+
+### Coefficient convention
+
+$A_n$ multiplies $r^n$. Feder's even deformation coefficient $A^{(j)}$
+therefore corresponds to $A_{2j}$, since $u=r^2$. LensTool2's full RADIAL
+coefficient array starts at $A_1$, but the documented Optical Bench RADIAL
+input starts at $A_3$ and inserts zeros for $A_1$ and $A_2$. EVEN A2
+supplies a quadratic coefficient explicitly. See
+[LensTool2's coefficient ordering](LENSTOOL2.md#aspheric-coefficient-ordering-in-the-outputs).
+
+### Intersection and local perturbation
+
+Write the sag as $s(r)=s_{\mathrm{conic}}(r)+\sum_n A_n r^n$.
+In the receiving surface's frame, the ray is
+$\mathbf P(L)=\mathbf P_0+L\mathbf Q$ with $\mathbf Q=(X,Y,Z)$.
+The intersection solves $g(L)=x(L)-s(r(L))=0$. With $B=s_r/r$ for $r>0$,
+
+$$
+g'(L)=X-B(yY+zZ),\qquad
+L_{\mathrm{next}}=L+\frac{s(r)-x}{X-B(yY+zZ)}.
+$$
+
+The conic intersection supplies the initial estimate, as in Feder's
+deformation iteration. For the unit surface normal $\boldsymbol\epsilon$
+and incidence cosine $\xi=\boldsymbol\epsilon\cdot\mathbf Q$,
+$1/g'=\epsilon_x/\xi$. Holding the incoming ray fixed, the direct
+coefficient perturbation is
+
+$$
+\frac{\partial L}{\partial A_n}=\frac{r^n}{g'(L)},\qquad
+\frac{\partial\mathbf P}{\partial A_n}=\mathbf Q\frac{r^n}{g'(L)}.
+$$
+
+The intersection derivative is singular at grazing incidence, where $g'=0$.
+
+### Surface slope and normal derivatives
+
+Keep the existing conic terms. For $r>0$, the polynomial adds:
+
+| Quantity | Polynomial contribution |
+| --- | --- |
+| Sag $s$ | $\sum_n A_n r^n$ |
+| Normal slope $B=s_r/r$ | $\sum_n n A_n r^{n-2}$ |
+| Feder's $G=(1/r)\,dB/dr$ | $\sum_n n(n-2) A_n r^{n-4}$ |
+| Direct sag sensitivity at fixed intercept | $\partial s/\partial A_n=r^n$ |
+| Direct slope sensitivity at fixed intercept | $\partial B/\partial A_n=n r^{n-2}$ |
+
+Let $\mathbf v=(y,z)$ and let $\mathsf H_s$ be the Hessian of the sag with
+respect to $\mathbf v$. The unnormalized normal is
+$\mathbf m=(1,-\nabla_\perp s)$, and its total coefficient derivative
+includes both the motion of the intercept and the direct change of slope:
+
+$$
+D_{A_n}\mathbf m=
+\left(0,-\mathsf H_s D_{A_n}\mathbf v-nr^{n-2}\mathbf v\right),\qquad
+D_{A_n}\boldsymbol\epsilon=
+\frac{(I-\boldsymbol\epsilon\boldsymbol\epsilon^{\mathsf T})
+D_{A_n}\mathbf m}{\|\mathbf m\|}.
+$$
+
+For $n=2j$, the direct sag and slope sensitivities become $u^j$ and
+$2j u^{j-1}$, matching the existing even-polynomial formulas. The local
+shape perturbation still has three contributions: transfer into the
+surface, refraction at it, and transfer out. The cumulative assembly of
+1968 Eq. (6.9) uses those contributions in the usual way.
+
+### Optical-axis limits
+
+An $A_3r^3$ term gives a contribution to $G$ proportional to $1/r$,
+while its contributions to the sag Hessian tend to zero. Evaluate the
+Hessian directly to avoid products such as $Gy^2$ at the axis. For
+$\mathbf e=\mathbf v/r$ and $r>0$, one polynomial term gives
+
+$$
+\nabla_\perp^2(A_n r^n)
+=nA_n r^{n-2}\left[I+(n-2)\mathbf e\mathbf e^{\mathsf T}\right].
+$$
+
+At $r=0$ the limit is zero for $n\ge3$ and $2A_2I$ for the quadratic
+term. Supporting $A_2$ also changes the vertex curvature used in
+paraxial calculations from $c$ to $c+2A_2$. A nonzero $A_1r$ produces a
+cusp with no unique vertex normal. At $A_1=0$, varying $A_1$ still has no
+defined on-axis normal sensitivity. The proposed RADIAL implementation
+therefore starts at $A_3$.
+
+Verify that an even-only radial polynomial reproduces the existing
+Feder trace and Jacobian. Then check $A_3$ and $A_5$ against central
+differences for axial, off-axis meridional, and skew rays.
+
 ## Limits of the published formulas
 
 ### Note on two different `K`s

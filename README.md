@@ -33,6 +33,7 @@ The project has two fairly independent components:
     * Constrain by paraxial parameters.
     * Constrain curvatures and thicknesses to avoid altering the design drastically.
     * Add weights to influence the outcome.
+    * Choose between finite-difference derivatives and [analytical derivatives](Documentation/ANALYTICAL.md) based on Feder's equations.
 
 ### BeamFour
 
@@ -66,6 +67,9 @@ holds generated reports for many more lenses.
 * [LensTool2 command line tool](Documentation/LENSTOOL2.md) - options, input format and generated outputs.
 * [LensTool2 Optimizer](Documentation/OPTIMIZER.md) - describes how to set up optimization runs in the prescription file.
 * [Glass catalogs](Documentation/GLASS_CATALOGS.md) - glass catalogs used by Beam42.
+* [Analytical derivatives](Documentation/ANALYTICAL.md) - design and scope of the optimizer backend based on Feder's equations.
+* [Feder's equations, as implemented](Documentation/ANALYTICAL_EQUATIONS.md) - the formulas the backend implements, by equation number.
+* [Analytical derivatives: results](Documentation/ANALYTICAL_RESULTS.md) - validation of the backend against finite differences.
 * [rayoptics-cpp](https://github.com/BeamFour/rayoptics-cpp) - a faithful C++ port of the Java RayOptics module, maintained using LLMs.
 * [r/LensPatents](https://www.reddit.com/r/LensPatents/) - a related Reddit forum on lens patents and designs.
 
@@ -82,6 +86,17 @@ Citations follow the style used by Optica (formerly OSA) journals: author(s), "t
   This short paper provides equations for ray tracing for rotationally symmetric surfaces, including aspherics.
   Equations are provided in a format suitable for computer programs. Additionally, this paper also covers calculation
   of image aberrations. Warren J. Smith, *Modern Optical Engineering*, describes the algorithms in this paper.
+  The analytical-derivative backend uses this ray trace.
+
+* D. P. Feder, "Calculation of an Optical Merit Function and Its Derivatives with Respect to the System Parameters,"
+  J. Opt. Soc. Am. 47, 913–925 (1957), [doi:10.1364/JOSA.47.000913](https://doi.org/10.1364/JOSA.47.000913).
+  Defines the characteristic function and the merit function used by the analytical-derivative backend.
+
+* D. P. Feder, "Differentiation of Ray-Tracing Equations with Respect to Construction Parameters of Rotationally
+  Symmetric Optics," J. Opt. Soc. Am. 58, 1494–1505 (1968),
+  [doi:10.1364/JOSA.58.001494](https://doi.org/10.1364/JOSA.58.001494).
+  Exact derivatives of a traced ray with respect to curvature, separation, index and aspheric coefficients.
+  The analytical-derivative backend is based on this paper.
 
 * G. H. Spencer and M. V. R. K. Murty, "General Ray-Tracing Procedure," J. Opt. Soc. Am. 52, 672–678 (1962),
   [doi:10.1364/JOSA.52.000672](https://doi.org/10.1364/JOSA.52.000672).
@@ -187,6 +202,7 @@ Also noted are areas where Codex and Claude have added significant value.
 | Exit-pupil aiming for contrast analysis and frequency calibration                     | Project, with Codex and Claude                                                                                                                          | Ongoing             | Hopkins (1981); Elliott et al.                                                                                                     |
 | Measured transmitted-pupil maps and contrast pupil maps                               | Project, with Claude                                                                                                                                    | Ongoing             |                                                                                                                                    |
 | Optimizer core with variables, goals, constraints, merit function                     | Project                                                                                                                                                 | Ongoing             |                                                                                                                                    |
+| Analytical derivatives for the optimizer (Feder backend)                              | Project, with Codex and Claude                                                                                                                          | Ongoing             | [Feder (1951)](https://doi.org/10.1364/JOSA.41.000630); [Feder (1957)](https://doi.org/10.1364/JOSA.47.000913); [Feder (1968)](https://doi.org/10.1364/JOSA.58.001494); see [ANALYTICAL_RESULTS.md](Documentation/ANALYTICAL_RESULTS.md)|
 | Optimizer Builder and LensTool2 configuration pipeline                                | Project, with Codex and Claude                                                                                                                          | Ongoing             |                                                                                                                                    |
 | Least squares (MINPACK)                                                               | MINPACK Levenberg-Marquardt solver (`lmder`); MINPACK Powell hybrid (dogleg) solver (`hybrd1`). Ported from the Netlib MINPACK Fortran, including tests | Good                | [Moré et al. (1980)](https://doi.org/10.2172/6997568) and [MINPACK license](LICENSE-Minpack.txt) for MINPACK                       |
 | Scalar root finding (secant method)                                                   | Ported from SciPy's secant method in `scipy/optimize/_zeros_py.py`                                                                                      | Good                | [SciPy secant implementation](https://github.com/scipy/scipy/blob/main/scipy/optimize/_zeros_py.py)                                |

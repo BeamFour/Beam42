@@ -66,6 +66,19 @@ class FederRadialAsphereTest {
     }
 
     @Test
+    void radialStepsNearIntersectionToleranceStillTrace() throws Exception {
+        var optimizer = builder(prescription()).buildFeder().optimizer();
+        double[] x = optimizer.initialCoordinates();
+
+        // Surface 5 A4 and A5 each stalled just above the regular sag tolerance.
+        x[1] = -1e-7;
+        optimizer.residuals(x);
+        x[1] = 0.0;
+        x[2] = -1e-4;
+        optimizer.residuals(x);
+    }
+
+    @Test
     void radialJacobianMatchesCentralDifferences() throws Exception {
         var setup = builder(prescription()).buildFeder();
         assertEquals(TERMS.length, setup.variableCount());

@@ -29,6 +29,7 @@ public final class FederTrace {
     public static final int MAX_DEFORMATION_ITERATIONS = 10;
     /** Axial agreement, in system units, that ends the deformation iteration. */
     public static final double DEFORMATION_TOLERANCE = 1.0e-14;
+    private static final double FINAL_DEFORMATION_TOLERANCE = 2.0 * DEFORMATION_TOLERANCE;
 
     /**
      * Per-surface intermediates the derivative recursion will need, and which the checks
@@ -186,8 +187,15 @@ public final class FederTrace {
                     if (Math.abs(gap) <= DEFORMATION_TOLERANCE)
                         break;
                 }
-                if (iterations > MAX_DEFORMATION_ITERATIONS)
-                    return false;
+                if (iterations > MAX_DEFORMATION_ITERATIONS) {
+                    // Roundoff in the sag evaluation can keep an otherwise converged
+                    // intercept just outside the normal tolerance. Check the point
+                    // after the last correction before rejecting the ray.
+                    double finalGap = f + to.deformation(u) - x1;
+                    if (!(Math.abs(finalGap) <= FINAL_DEFORMATION_TOLERANCE))
+                        return false;
+                    iterations = MAX_DEFORMATION_ITERATIONS;
+                }
             }
         }
 

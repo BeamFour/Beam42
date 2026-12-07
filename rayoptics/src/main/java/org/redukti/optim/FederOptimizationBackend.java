@@ -355,6 +355,10 @@ public final class FederOptimizationBackend {
             case ASPHERIC_COEFFICIENT -> {
                 int order = variable.coefficient() + 1;
                 boolean radial = prescription._surfaces[variable.surface()].is_radial_asphere();
+                if (radial ? order < 3 : order < 2)
+                    throw new IllegalArgumentException("surface " + (variable.surface() + 1)
+                            + ": Feder cannot vary " + (radial ? "RADIAL A" + order
+                            : "EVEN A2") + "; RADIAL terms start at A3 and EVEN terms at A4");
                 FederPerturbation.Parameter parameter = radial && order % 2 != 0
                         ? new FederPerturbation.OddDeformation(surface, order)
                         : new FederPerturbation.Deformation(surface, radial ? order / 2 : order);

@@ -33,6 +33,7 @@ This work was done with the help of Claude and Codex.
 * The Feder backend supports even and radial polynomial aspheres. The
   [RADIAL extension](ANALYTICAL_EQUATIONS.md#radial-polynomial-aspheres-with-odd-and-even-powers)
   starts at A3. A1 and A2 must be zero.
+* EVEN aspheres with an A2 (`r^2`) term are not supported.
 * Ray aiming is not covered here, we rely on ray aiming computed by RayOptics.
 * Feder's paper computes wave aberrations and its derivatives against an infinite reference sphere.
   Feder provides equations to convert wave aberrations to finite reference sphere but leaves out the

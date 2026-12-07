@@ -155,6 +155,10 @@ public class FederWaveAberrationDerivativeTest {
             for (int power : new int[]{3, 5})
                 assertEquals(rays.size - 1, check(system, records, cumulative, 1,
                         new FederPerturbation.OddDeformation(1, power), tilt));
+            // The other shape parameters of the same surface must keep its odd terms.
+            for (var p : List.of(new FederPerturbation.Curvature(1), new FederPerturbation.Conic(1),
+                    new FederPerturbation.Deformation(1, 2)))
+                assertEquals(rays.size - 1, check(system, records, cumulative, 1, p, tilt));
         }
     }
 
@@ -294,14 +298,14 @@ public class FederWaveAberrationDerivativeTest {
     private static DoubleFunction<FederSurface> varied(FederSurface surface,
                                                        FederPerturbation.Parameter p) {
         if (p instanceof FederPerturbation.Curvature)
-            return v -> new FederSurface(v, surface.k, surface.a, surface.t, surface.n);
+            return v -> new FederSurface(v, surface.k, surface.a, surface.odd, surface.t, surface.n);
         if (p instanceof FederPerturbation.Conic)
-            return v -> new FederSurface(surface.c, v, surface.a, surface.t, surface.n);
+            return v -> new FederSurface(surface.c, v, surface.a, surface.odd, surface.t, surface.n);
         if (p instanceof FederPerturbation.Deformation d)
             return v -> {
                 double[] a = surface.a.clone();
                 a[d.j() - 2] = v;
-                return new FederSurface(surface.c, surface.k, a, surface.t, surface.n);
+                return new FederSurface(surface.c, surface.k, a, surface.odd, surface.t, surface.n);
             };
         if (p instanceof FederPerturbation.OddDeformation d)
             return v -> {
@@ -310,7 +314,7 @@ public class FederWaveAberrationDerivativeTest {
                 return new FederSurface(surface.c, surface.k, surface.a, odd, surface.t, surface.n);
             };
         if (p instanceof FederPerturbation.Separation)
-            return v -> new FederSurface(surface.c, surface.k, surface.a, v, surface.n);
-        return v -> new FederSurface(surface.c, surface.k, surface.a, surface.t, v);
+            return v -> new FederSurface(surface.c, surface.k, surface.a, surface.odd, v, surface.n);
+        return v -> new FederSurface(surface.c, surface.k, surface.a, surface.odd, surface.t, v);
     }
 }

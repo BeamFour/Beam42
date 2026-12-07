@@ -182,21 +182,22 @@ public final class FederOptimizer {
         int image = surfaces.length - 1;
         if (surfaces.length != reference.length)
             throw new IllegalArgumentException("wavelength blocks must share geometry");
-        if (surfaces[0].c != 0 || surfaces[0].a.length != 0
-                || surfaces[image].c != 0 || surfaces[image].a.length != 0
+        if (surfaces[0].c != 0 || !surfaces[0].undeformed()
+                || surfaces[image].c != 0 || !surfaces[image].undeformed()
                 || surfaces[image].n != surfaces[image - 1].n)
             throw new IllegalArgumentException("the first and last surfaces must be locating planes");
         for (int i = 0; i <= image; i++) {
             var a = reference[i];
             var b = surfaces[i];
-            if (a.c != b.c || a.k != b.k || a.t != b.t || !Arrays.equals(a.a, b.a))
+            if (a.c != b.c || a.k != b.k || a.t != b.t || !Arrays.equals(a.a, b.a)
+                    || !Arrays.equals(a.odd, b.odd))
                 throw new IllegalArgumentException("wavelength blocks must share geometry");
         }
     }
 
     private static FederSystem copySystem(FederSystem system) {
         return new FederSystem(Arrays.stream(system.surfaces)
-                .map(s -> new FederSurface(s.c, s.k, s.a, s.t, s.n))
+                .map(s -> new FederSurface(s.c, s.k, s.a, s.odd, s.t, s.n))
                 .toArray(FederSurface[]::new));
     }
 

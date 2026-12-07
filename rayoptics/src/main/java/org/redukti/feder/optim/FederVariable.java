@@ -34,22 +34,30 @@ public record FederVariable(FederPerturbation.Parameter parameter, double scale)
         if (parameter instanceof FederPerturbation.Conic) return surface.k;
         if (parameter instanceof FederPerturbation.Separation) return surface.t;
         if (parameter instanceof FederPerturbation.Index) return surface.n;
+        if (parameter instanceof FederPerturbation.OddDeformation d) {
+            int i = (d.power() - 3) / 2;
+            return i < surface.odd.length ? surface.odd[i] : 0.0;
+        }
         int i = ((FederPerturbation.Deformation) parameter).j() - 2;
         return i < surface.a.length ? surface.a[i] : 0.0;
     }
 
     FederSurface withValue(FederSurface surface, double value) {
         double c = surface.c, k = surface.k, t = surface.t, n = surface.n;
-        double[] a = surface.a;
+        double[] a = surface.a, odd = surface.odd;
         if (parameter instanceof FederPerturbation.Curvature) c = value;
         else if (parameter instanceof FederPerturbation.Conic) k = value;
         else if (parameter instanceof FederPerturbation.Separation) t = value;
         else if (parameter instanceof FederPerturbation.Index) n = value;
-        else {
+        else if (parameter instanceof FederPerturbation.OddDeformation d) {
+            int i = (d.power() - 3) / 2;
+            odd = Arrays.copyOf(odd, Math.max(odd.length, i + 1));
+            odd[i] = value;
+        } else {
             int i = ((FederPerturbation.Deformation) parameter).j() - 2;
             a = Arrays.copyOf(a, Math.max(a.length, i + 1));
             a[i] = value;
         }
-        return new FederSurface(c, k, a, t, n);
+        return new FederSurface(c, k, a, odd, t, n);
     }
 }

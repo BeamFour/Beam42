@@ -39,6 +39,8 @@ public final class FederSurface {
     public final double k;
     /** Deformation coefficients, {@code a[i] = A(i+2)}, multiplying {@code u^(i+2)}. */
     public final double[] a;
+    /** Odd deformation coefficients, {@code odd[i]} multiplying {@code r^(2*i+3)}. */
+    public final double[] odd;
     /** Vertex separation to the next surface, Feder's {@code t}. */
     public final double t;
     /** Refractive index of the space following this surface, Feder's {@code N}. */
@@ -49,12 +51,17 @@ public final class FederSurface {
     private static final double[] NO_DEFORMATION = new double[0];
 
     public FederSurface(double c, double k, double[] a, double t, double n) {
+        this(c, k, a, NO_DEFORMATION, t, n);
+    }
+
+    public FederSurface(double c, double k, double[] a, double[] odd, double t, double n) {
         this.c = c;
         this.k = k;
         this.a = trimmed(a);
+        this.odd = trimmed(odd);
         this.t = t;
         this.n = n;
-        this.spherical = k == 1.0 && this.a.length == 0;
+        this.spherical = k == 1.0 && undeformed();
     }
 
     /** A spherical or plane surface. */
@@ -85,6 +92,18 @@ public final class FederSurface {
         return new FederSurface(c, conicConstant + 1.0, a, t, n);
     }
 
+    /** LensTool2 RADIAL coefficients, with index 0 for A1. */
+    public static FederSurface ofRadialPolynomial(double c, double k, double[] coefs,
+                                                  double t, double n) {
+        if ((coefs.length > 0 && coefs[0] != 0.0) || (coefs.length > 1 && coefs[1] != 0.0))
+            throw new IllegalArgumentException("Feder RADIAL deformation starts at A3");
+        double[] even = new double[Math.max(0, coefs.length / 2 - 1)];
+        double[] odd = new double[Math.max(0, (coefs.length - 1) / 2)];
+        for (int i = 0; i < even.length; i++) even[i] = coefs[2 * i + 3];
+        for (int i = 0; i < odd.length; i++) odd[i] = coefs[2 * i + 2];
+        return new FederSurface(c, k, even, odd, t, n);
+    }
+
     /** Drops trailing zero coefficients so {@link #spherical} and the loops stay short. */
     private static double[] trimmed(double[] coefs) {
         if (coefs == null)
@@ -101,7 +120,7 @@ public final class FederSurface {
 
     /** True when the deformation series contributes nothing, so (1.12)-(1.21) are skipped. */
     public boolean undeformed() {
-        return a.length == 0;
+        return a.length == 0 && odd.length == 0;
     }
 
     /** {@code l = (1 - c^2*K*u)^(1/2)}, Eq. (1.2). Returns NaN where the surface ends. */
@@ -126,6 +145,14 @@ public final class FederSurface {
             sum += coefficient * power;
             power *= u;
         }
+        // Extension to Feder (1.4): odd powers r^3, r^5, ...
+        if (odd.length > 0) {
+            power = u * Math.sqrt(u);
+            for (double coefficient : odd) {
+                sum += coefficient * power;
+                power *= u;
+            }
+        }
         return sum;
     }
 
@@ -139,11 +166,18 @@ public final class FederSurface {
             power *= u;
             j++;
         }
+        if (odd.length > 0) {
+            power = Math.sqrt(u);
+            for (int i = 0; i < odd.length; i++) {
+                sum += (i + 1.5) * odd[i] * power;
+                power *= u;
+            }
+        }
         return sum;
     }
 
     /**
-     * {@code A'' = sum j*(j-1)*A(j)*u^(j-2)}, Eq. (3.10). Used only by the perturbation
+     * Even terms of {@code A'' = sum j*(j-1)*A(j)*u^(j-2)}, Eq. (3.10). Used only by the perturbation
      * matrices, through {@code G} of Eq. (3.11).
      */
     public double deformationCurvature(double u) {
@@ -158,9 +192,21 @@ public final class FederSurface {
         return sum;
     }
 
-    /** {@code G = 4*A'' + K*c^3/l^3}, Eq. (3.11). */
+    /** Conic and even terms of {@code G = 4*A'' + K*c^3/l^3}, Eq. (3.11). */
     public double g(double u, double l) {
         return 4.0 * deformationCurvature(u) + k * c * c * c / (l * l * l);
+    }
+
+    /** Odd contribution to G times u, finite at the axis even for A3. */
+    double oddGTimesU(double u, double r) {
+        double sum = 0.0;
+        double power = r;
+        for (int i = 0; i < odd.length; i++) {
+            double n = 2.0 * i + 3.0;
+            sum += n * (n - 2.0) * odd[i] * power;
+            power *= u;
+        }
+        return sum;
     }
 
     /** The sag {@code x = f + A}, Eq. (1.5). */
@@ -171,6 +217,6 @@ public final class FederSurface {
     @Override
     public String toString() {
         return "FederSurface(c=" + c + ", K=" + k + ", deformation=" + a.length
-                + ", t=" + t + ", N=" + n + ")";
+                + ", odd deformation=" + odd.length + ", t=" + t + ", N=" + n + ")";
     }
 }

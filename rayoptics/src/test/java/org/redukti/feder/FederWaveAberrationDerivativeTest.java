@@ -140,6 +140,24 @@ public class FederWaveAberrationDerivativeTest {
         assertTrue(compared >= 30, "compared " + compared);
     }
 
+    @Test
+    void radialWaveAberrationDerivativesMatchFiniteDifferences() {
+        FederSystem system = lens(10.0);
+        var surface = system.surfaces[1];
+        system.surfaces[1] = new FederSurface(surface.c, surface.k, surface.a,
+                new double[]{2e-5, -3e-8}, surface.t, surface.n);
+        for (double tilt : new double[]{0.0, 0.1}) {
+            var rays = bundle(tilt);
+            var records = system.trace(rays);
+            var cumulative = new FederCumulative[rays.size];
+            for (int i = 0; i < rays.size; i++)
+                cumulative[i] = FederCumulative.of(system, records, i);
+            for (int power : new int[]{3, 5})
+                assertEquals(rays.size - 1, check(system, records, cumulative, 1,
+                        new FederPerturbation.OddDeformation(1, power), tilt));
+        }
+    }
+
     private int check(FederSystem system, List<FederTrace.Surface> records,
                       FederCumulative[] cumulative, int s,
                       FederPerturbation.Parameter p, double tilt) {
@@ -268,6 +286,7 @@ public class FederWaveAberrationDerivativeTest {
         if (p instanceof FederPerturbation.Curvature) return surface.c;
         if (p instanceof FederPerturbation.Conic) return surface.k;
         if (p instanceof FederPerturbation.Deformation d) return surface.a[d.j() - 2];
+        if (p instanceof FederPerturbation.OddDeformation d) return surface.odd[(d.power() - 3) / 2];
         if (p instanceof FederPerturbation.Separation) return surface.t;
         return surface.n;
     }
@@ -283,6 +302,12 @@ public class FederWaveAberrationDerivativeTest {
                 double[] a = surface.a.clone();
                 a[d.j() - 2] = v;
                 return new FederSurface(surface.c, surface.k, a, surface.t, surface.n);
+            };
+        if (p instanceof FederPerturbation.OddDeformation d)
+            return v -> {
+                double[] odd = surface.odd.clone();
+                odd[(d.power() - 3) / 2] = v;
+                return new FederSurface(surface.c, surface.k, surface.a, odd, surface.t, surface.n);
             };
         if (p instanceof FederPerturbation.Separation)
             return v -> new FederSurface(surface.c, surface.k, surface.a, v, surface.n);

@@ -30,9 +30,9 @@ This work was done with the help of Claude and Codex.
 
 ## Limitations
 
-* We do not yet support Radial Polynomial aspheres, nor do we support Even Polynomials which have an
-  A2 term. These are not covered by Feder and require extensions. The more popular Even Polynomial 
-  aspheres are supported.
+* The Feder backend supports even and radial polynomial aspheres. The
+  [RADIAL extension](ANALYTICAL_EQUATIONS.md#radial-polynomial-aspheres-with-odd-and-even-powers)
+  starts at A3. A1 and A2 must be zero.
 * Ray aiming is not covered here, we rely on ray aiming computed by RayOptics.
 * Feder's paper computes wave aberrations and its derivatives against an infinite reference sphere.
   Feder provides equations to convert wave aberrations to finite reference sphere but leaves out the
@@ -190,7 +190,7 @@ derivatives for each trial geometry.
 | Surface radius | Curvature, the reciprocal of radius |
 | Element thickness or air gap | Axial separation, including the gap to the image plane when selected |
 | Conic constant | Feder's conic parameter `K = 1 + k` |
-| Even asphere coefficient | Coefficient of `r^4`, `r^6`, or a higher even power |
+| Asphere coefficient | Even powers from `r^4` on EVEN surfaces, all powers from `r^3` on RADIAL surfaces |
 
 The Java API also supports internal refractive-index variables for
 single-wavelength geometric optimization. LensTool2 uses the prescription's

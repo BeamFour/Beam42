@@ -47,6 +47,10 @@ public final class FederPathDerivatives {
             return wrtConic(system, records, s, ray);
         if (p instanceof FederPerturbation.Deformation d)
             return wrtDeformation(system, records, s, ray, d.j());
+        // Eq. (6.13) extended to the axial displacement r^n of an odd term.
+        if (p instanceof FederPerturbation.OddDeformation)
+            return pathFactor(system, records, s, ray)
+                    * FederPerturbation.sagSensitivity(system.surfaces[s], records.get(s), ray, p);
         if (p instanceof FederPerturbation.Separation)
             return wrtSeparation(system, records, s, ray);
         return wrtIndex(records, s, ray);

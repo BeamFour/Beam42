@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.function.DoubleFunction;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -184,12 +185,65 @@ public class FederPerturbationTest {
         assertTrue(worst > 1.0e-6, "expected a measurable sensitivity, got " + worst);
     }
 
+    @Test
+    void radialDerivativesMatchFiniteDifferences() {
+        FederSystem system = system();
+        var surface = system.surfaces[1];
+        system.surfaces[1] = FederSurface.ofRadialPolynomial(surface.c, surface.k,
+                new double[]{0.0, 0.0, 2e-5, surface.a[0], -3e-8, surface.a[1]}, surface.t, surface.n);
+        for (Launch launch : launches()) {
+            for (var p : List.of(new FederPerturbation.Curvature(1),
+                    new FederPerturbation.OddDeformation(1, 3),
+                    new FederPerturbation.OddDeformation(1, 5),
+                    new FederPerturbation.Deformation(1, 2)))
+                assertTrue(check(system, 1, launch, p) > 0);
+        }
+        // Perturb the launch gap so the intercept moves on the radial surface.
+        assertTrue(check(system, 0, launches().get(2), new FederPerturbation.Separation(0)) > 0);
+        var axial = new Launch("axial", 0.0, 0.0, 1.0, 0.0, 0.0);
+        var records = system.trace(axial.rays());
+        for (var p : parameters(system.surfaces[1], 1))
+            for (double derivative : FederPerturbation.propagate(system, records, 0, p))
+                assertEquals(0.0, derivative, 0.0);
+    }
+
+    @Test
+    void evenOnlyRadialSurfaceReproducesTheEvenTraceAndJacobian() {
+        FederSystem even = system();
+        FederSurface surface = even.surfaces[1];
+        FederSurface[] surfaces = even.surfaces.clone();
+        surfaces[1] = FederSurface.ofRadialPolynomial(surface.c, surface.k,
+                new double[]{0, 0, 0, surface.a[0], 0, surface.a[1]}, surface.t, surface.n);
+        var radial = new FederSystem(surfaces);
+        for (var launch : launches()) {
+            var evenRays = launch.rays();
+            var radialRays = launch.rays();
+            var evenTrace = even.trace(evenRays);
+            var radialTrace = radial.trace(radialRays);
+            assertTrue(evenRays.valid[0] && radialRays.valid[0]);
+            assertEquals(evenRays.y[0], radialRays.y[0]);
+            assertEquals(evenRays.z[0], radialRays.z[0]);
+            for (var p : parameters(surface, 1)) {
+                double[] expected = FederPerturbation.propagate(even, evenTrace, 0, p);
+                double[] actual = FederPerturbation.propagate(radial, radialTrace, 0, p);
+                for (int i = 0; i < actual.length; i++)
+                    assertEquals(expected[i], actual[i]);
+            }
+        }
+        assertThrows(IllegalArgumentException.class,
+                () -> FederSurface.ofRadialPolynomial(0.0, 1.0, new double[]{1e-4}, 0.0, 1.0));
+        assertThrows(IllegalArgumentException.class,
+                () -> FederSurface.ofRadialPolynomial(0.0, 1.0, new double[]{0.0, 1e-4}, 0.0, 1.0));
+    }
+
     private static List<FederPerturbation.Parameter> parameters(FederSurface surface, int s) {
         List<FederPerturbation.Parameter> list = new ArrayList<>();
         list.add(new FederPerturbation.Curvature(s));
         list.add(new FederPerturbation.Conic(s));
         for (int i = 0; i < surface.a.length; i++)
             list.add(new FederPerturbation.Deformation(s, i + 2));
+        for (int i = 0; i < surface.odd.length; i++)
+            list.add(new FederPerturbation.OddDeformation(s, 2 * i + 3));
         list.add(new FederPerturbation.Separation(s));
         list.add(new FederPerturbation.Index(s));
         return list;
@@ -254,6 +308,7 @@ public class FederPerturbationTest {
         if (p instanceof FederPerturbation.Curvature) return surface.c;
         if (p instanceof FederPerturbation.Conic) return surface.k;
         if (p instanceof FederPerturbation.Deformation d) return surface.a[d.j() - 2];
+        if (p instanceof FederPerturbation.OddDeformation d) return surface.odd[(d.power() - 3) / 2];
         if (p instanceof FederPerturbation.Separation) return surface.t;
         return surface.n;
     }
@@ -261,17 +316,23 @@ public class FederPerturbationTest {
     private static DoubleFunction<FederSurface> varied(FederSurface surface,
                                                        FederPerturbation.Parameter p) {
         if (p instanceof FederPerturbation.Curvature)
-            return v -> new FederSurface(v, surface.k, surface.a, surface.t, surface.n);
+            return v -> new FederSurface(v, surface.k, surface.a, surface.odd, surface.t, surface.n);
         if (p instanceof FederPerturbation.Conic)
-            return v -> new FederSurface(surface.c, v, surface.a, surface.t, surface.n);
+            return v -> new FederSurface(surface.c, v, surface.a, surface.odd, surface.t, surface.n);
         if (p instanceof FederPerturbation.Deformation d)
             return v -> {
                 double[] a = surface.a.clone();
                 a[d.j() - 2] = v;
-                return new FederSurface(surface.c, surface.k, a, surface.t, surface.n);
+                return new FederSurface(surface.c, surface.k, a, surface.odd, surface.t, surface.n);
+            };
+        if (p instanceof FederPerturbation.OddDeformation d)
+            return v -> {
+                double[] odd = surface.odd.clone();
+                odd[(d.power() - 3) / 2] = v;
+                return new FederSurface(surface.c, surface.k, surface.a, odd, surface.t, surface.n);
             };
         if (p instanceof FederPerturbation.Separation)
-            return v -> new FederSurface(surface.c, surface.k, surface.a, v, surface.n);
-        return v -> new FederSurface(surface.c, surface.k, surface.a, surface.t, v);
+            return v -> new FederSurface(surface.c, surface.k, surface.a, surface.odd, v, surface.n);
+        return v -> new FederSurface(surface.c, surface.k, surface.a, surface.odd, surface.t, v);
     }
 }

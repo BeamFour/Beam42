@@ -4,6 +4,7 @@
 package org.redukti.feder;
 
 import org.redukti.rayoptics.elem.profiles.EvenPolynomial;
+import org.redukti.rayoptics.elem.profiles.RadialPolynomial;
 import org.redukti.rayoptics.elem.profiles.Spherical;
 import org.redukti.rayoptics.elem.profiles.SurfaceProfile;
 import org.redukti.rayoptics.optical.OpticalModel;
@@ -77,8 +78,7 @@ public final class FederSystem {
      * <p>The indices come from the model's own path, so the glass catalogs and their
      * dispersion are reused rather than reimplemented; the separations come from its gaps.
      * The surface shapes come from the profiles: {@code Spherical} and
-     * {@code EvenPolynomial} only, which is what our prescriptions use and what Feder's
-     * equations cover.
+     * {@code EvenPolynomial}, or {@code RadialPolynomial} beginning at A3.
      *
      * <p>Surface 0 of the result is a plane at {@code start} units before the model's first
      * surface, standing in for the locating plane a ray is specified on. Its index is the
@@ -86,13 +86,14 @@ public final class FederSystem {
      *
      * @param coefficients deformation coefficients per model surface, indexed as
      *        {@code EvenPolynomial} holds them — {@code coefs[i]} against
-     *        {@code r^(2(i+1))}. Needed because that array is not reachable from outside
-     *        its own package. Required for every {@code EvenPolynomial} surface: null is
+     *        {@code r^(2(i+1))}, or as {@code RadialPolynomial} holds them against
+     *        {@code r^(i+1)}. Needed because that array is not reachable from outside
+     *        its own package. Required for every polynomial surface: null is
      *        accepted only where the profile is spherical, since defaulting to no
      *        deformation would silently describe a different lens. The converted shape of
      *        every surface is checked against the model's own profile.
      * @throws IllegalArgumentException for a profile Feder's equations do not cover, or for
-     *         an {@code r^2} deformation term
+     *         an {@code r} or {@code r^2} deformation term
      */
     public static FederSystem fromModel(OpticalModel model, double wavelength, double start,
                                         double[][] coefficients) {
@@ -169,12 +170,17 @@ public final class FederSystem {
             return FederSurface.ofConicConstant(polynomial.cv, polynomial.cc, coefs,
                     thickness, n);
         }
+        if (profile instanceof RadialPolynomial polynomial) {
+            if (coefs == null)
+                throw new IllegalArgumentException("surface " + which + " has a RadialPolynomial profile but no coefficients were supplied");
+            return FederSurface.ofRadialPolynomial(polynomial.cv, polynomial.ec, coefs, thickness, n);
+        }
         // Spherical covers the plane surfaces a stop and an image plane use.
         if (profile instanceof Spherical)
             return FederSurface.sphere(profile.cv, thickness, n);
         throw new IllegalArgumentException("surface " + which + " has profile "
                 + (profile == null ? "null" : profile.getClass().getSimpleName())
-                + ", which is outside Feder's conic plus even deformation surface");
+                + ", which is unsupported by the Feder backend");
     }
 
     @Override

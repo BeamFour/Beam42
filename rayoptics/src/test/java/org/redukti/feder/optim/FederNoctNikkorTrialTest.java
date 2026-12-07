@@ -14,6 +14,7 @@ import org.redukti.optim.OptimizationBuilder;
 import org.redukti.optim.OptimizationTrial;
 import org.redukti.optim.ParaxHelper;
 import org.redukti.spec.Prescription;
+import org.redukti.spec.SurfaceType;
 import org.redukti.spec.WavelengthSet;
 
 import java.nio.file.Files;
@@ -84,6 +85,31 @@ class FederNoctNikkorTrialTest {
                 assertEquals((plus[row] - minus[row]) / (2 * step),
                         evaluation.jacobian()[row + col * rows], 2e-5, "row " + row + ", column " + col);
         }
+    }
+
+    @Test
+    void radialTermsRoundTripThroughTheFederBackend() throws Exception {
+        var prescription = builder().prescription();
+        var front = prescription._surfaces[0];
+        front._asph_type = SurfaceType.ASPH_RADIAL;
+        double a3 = 1e-7, a4 = 1e-8;
+        front._coeffs = new double[]{0.0, 0.0, a3, a4};
+        var setup = OptimizationBuilder.builder(prescription)
+                .fields(0.0, 0.7)
+                .gaussianQuadratureSampling(4, 8)
+                .varyAsphericCoefficient(0, 2, 1e7)
+                .varyAsphericCoefficient(0, 3, 1e8)
+                .mtfGoals(OptimizationBuilder.mtf(10, new double[]{65, 55}, new double[]{65, 55}))
+                .buildFeder();
+        var optimizer = setup.optimizer();
+        var initial = optimizer.evaluate(optimizer.initialCoordinates());
+        var solved = setup.solveAndApply();
+        var surface = solved.system().surfaces[1];
+        assertEquals(surface.odd.length == 0 ? 0.0 : surface.odd[0], front._coeffs[2]);
+        assertEquals(surface.a.length == 0 ? 0.0 : surface.a[0], front._coeffs[3]);
+        assertNotEquals(a3, front._coeffs[2]);
+        assertNotEquals(a4, front._coeffs[3]);
+        assertTrue(squaredNorm(solved.residuals()) < squaredNorm(initial.residuals()));
     }
 
     /**

@@ -52,6 +52,14 @@ public final class FederPerturbation {
     public record Deformation(int surface, int j) implements Parameter {
     }
 
+    /** Odd radial deformation coefficient multiplying {@code r^power}. */
+    public record OddDeformation(int surface, int power) implements Parameter {
+        public OddDeformation {
+            if (power < 3 || power % 2 == 0)
+                throw new IllegalArgumentException("odd deformation power must be odd and at least 3");
+        }
+    }
+
     /** The vertex separation following a surface. */
     public record Separation(int surface) implements Parameter {
     }
@@ -164,14 +172,28 @@ public final class FederPerturbation {
         double g = surface.g(at.u[ray], at.l[ray]);
         double j = (f1 * f1 * f1 - g) * e1x * e1x * dirX1;
 
+        double jyy = j * y1 * y1, jyz = j * y1 * z1, jzz = j * z1 * z1;
+        // RADIAL extension of Table I. Contract the odd part of G with the
+        // transverse coordinates before evaluating it. A3 makes G singular
+        // on axis, but all three products have a zero limit there.
+        double u = at.u[ray];
+        if (surface.odd.length > 0 && u > 0.0) {
+            double r = Math.sqrt(u);
+            double ey = y1 / r, ez = z1 / r;
+            double oddJ = -surface.oddGTimesU(u, r) * e1x * e1x * dirX1;
+            jyy += oddJ * ey * ey;
+            jyz += oddJ * ey * ez;
+            jzz += oddJ * ez * ez;
+        }
+
         // Table I gives the derivative of the column quantity with respect to the row
         // quantity, so the Y row of this matrix is read down the table's Y_1 column.
-        m[0] = (j * y1 * y1 - f1 * (dirX1 - e1z * a1yPrime)) * g1 / xi1Prime;
-        m[1] = (j * y1 * z1 - f1 * e1y * a1yPrime) * g1 / xi1Prime;
+        m[0] = (jyy - f1 * (dirX1 - e1z * a1yPrime)) * g1 / xi1Prime;
+        m[1] = (jyz - f1 * e1y * a1yPrime) * g1 / xi1Prime;
         m[2] = (nu * dirX1 * xi1 + g1 * e1z * a1yPrime) / s;
         m[3] = -g1 * e1y * a1yPrime / s;
-        m[4] = (j * y1 * z1 + f1 * e1z * a1zPrime) * g1 / xi1Prime;
-        m[5] = (j * z1 * z1 - f1 * (dirX1 + e1y * a1zPrime)) * g1 / xi1Prime;
+        m[4] = (jyz + f1 * e1z * a1zPrime) * g1 / xi1Prime;
+        m[5] = (jzz - f1 * (dirX1 + e1y * a1zPrime)) * g1 / xi1Prime;
         m[6] = g1 * e1z * a1zPrime / s;
         m[7] = (nu * dirX1 * xi1 - g1 * e1y * a1zPrime) / s;
     }
@@ -202,6 +224,8 @@ public final class FederPerturbation {
             return surface.c * f * f / (2.0 * l);
         if (p instanceof Deformation d)
             return Math.pow(u, d.j());
+        if (p instanceof OddDeformation d)
+            return Math.sqrt(u) * Math.pow(u, (d.power() - 1) / 2);
         return 0.0;
     }
 
@@ -215,11 +239,14 @@ public final class FederPerturbation {
             return surface.c * surface.c * surface.c * u / (2.0 * l * l * l);
         if (p instanceof Deformation d)
             return 2.0 * d.j() * Math.pow(u, d.j() - 1);
+        if (p instanceof OddDeformation d)
+            return d.power() * Math.sqrt(u) * Math.pow(u, (d.power() - 3) / 2);
         return 0.0;
     }
 
     private static boolean isShape(Parameter p) {
-        return p instanceof Curvature || p instanceof Conic || p instanceof Deformation;
+        return p instanceof Curvature || p instanceof Conic
+                || p instanceof Deformation || p instanceof OddDeformation;
     }
 
     /**

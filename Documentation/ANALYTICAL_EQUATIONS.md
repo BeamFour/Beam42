@@ -639,9 +639,8 @@ OPDs and to each analytic Jacobian column.
 
 ## Radial polynomial aspheres with odd and even powers
 
-This proposed extension uses Feder's transfer and refraction recursion for
-a conic plus a polynomial in the radial coordinate
-$r=\sqrt{y^2+z^2}$. See Feder (1968),
+The Feder backend extends the 1968 transfer and refraction equations to
+a conic plus a polynomial in $r=\sqrt{y^2+z^2}$. See Feder (1968),
 [doi:10.1364/JOSA.58.001494](https://doi.org/10.1364/JOSA.58.001494).
 
 ### Coefficient convention
@@ -712,8 +711,9 @@ surface, refraction at it, and transfer out. The cumulative assembly of
 ### Optical-axis limits
 
 An $A_3r^3$ term gives a contribution to $G$ proportional to $1/r$,
-while its contributions to the sag Hessian tend to zero. Evaluate the
-Hessian directly to avoid products such as $Gy^2$ at the axis. For
+while its contributions to the sag Hessian tend to zero. The refraction
+matrix evaluates the odd contribution as $(Gu)e_i e_j$ for transverse
+components $i,j$, with zero used on the axis. For
 $\mathbf e=\mathbf v/r$ and $r>0$, one polynomial term gives
 
 $$
@@ -725,12 +725,12 @@ At $r=0$ the limit is zero for $n\ge3$ and $2A_2I$ for the quadratic
 term. Supporting $A_2$ also changes the vertex curvature used in
 paraxial calculations from $c$ to $c+2A_2$. A nonzero $A_1r$ produces a
 cusp with no unique vertex normal. At $A_1=0$, varying $A_1$ still has no
-defined on-axis normal sensitivity. The proposed RADIAL implementation
-therefore starts at $A_3$.
+defined on-axis normal sensitivity. The Feder RADIAL implementation starts
+at $A_3$.
 
-Verify that an even-only radial polynomial reproduces the existing
-Feder trace and Jacobian. Then check $A_3$ and $A_5$ against central
-differences for axial, off-axis meridional, and skew rays.
+The optical-path derivative uses $W_{01}r^n$ in Eq. (6.13). The
+optimizer uses the same sag sensitivity for edge gaps. The existing
+even-power terms retain their original representation and evaluation.
 
 ## Limits of the published formulas
 

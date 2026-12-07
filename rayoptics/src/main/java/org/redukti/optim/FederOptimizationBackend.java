@@ -99,7 +99,16 @@ public final class FederOptimizationBackend {
                     case CONIC -> surface._k = solved.k - 1.0;
                     case ASPHERIC_COEFFICIENT -> {
                         int index = variable.coefficient();
-                        surface._coeffs[index] = index <= solved.a.length ? solved.a[index - 1] : 0.0;
+                        var parameter = variable(variable, prescription).parameter();
+                        double[] coefficients = solved.a;
+                        int slot;
+                        if (parameter instanceof FederPerturbation.OddDeformation odd) {
+                            coefficients = solved.odd;
+                            slot = (odd.power() - 3) / 2;
+                        } else {
+                            slot = ((FederPerturbation.Deformation) parameter).j() - 2;
+                        }
+                        surface._coeffs[index] = slot < coefficients.length ? coefficients[slot] : 0.0;
                     }
                 }
             }
@@ -120,7 +129,7 @@ public final class FederOptimizationBackend {
             throw new IllegalArgumentException("Feder requires geometric MTF or contrast goals, with optional EFL, f-number and geometry penalties");
         if (config.scenario != 0 || (!contrast && prescription._configurations != null))
             throw new IllegalArgumentException("Feder requires configuration 0 and a single-configuration prescription for MTF");
-        var variables = problem.variables().stream().map(FederOptimizationBackend::variable).toList();
+        var variables = problem.variables().stream().map(v -> variable(v, prescription)).toList();
         var model = new RayOpticsModelBuilder(prescription)
                 .build_optical_model(true, config.fields, false, config.vigType, true, config.scenario);
         var coefficients = new double[model.seq_model.get_num_surfaces()][];
@@ -337,15 +346,20 @@ public final class FederOptimizationBackend {
                 ParaxHelper.asArray(parax.fod), problem);
     }
 
-    private static FederVariable variable(OptimizationProblem.Variable variable) {
+    private static FederVariable variable(OptimizationProblem.Variable variable, Prescription prescription) {
         int surface = variable.surface() + 1;
         return switch (variable.kind()) {
             case RADIUS -> new FederVariable(new FederPerturbation.Curvature(surface), CURVATURE_STEP);
             case THICKNESS -> new FederVariable(new FederPerturbation.Separation(surface), 1.0);
             case CONIC -> new FederVariable(new FederPerturbation.Conic(surface), 1.0);
-            case ASPHERIC_COEFFICIENT -> new FederVariable(
-                    new FederPerturbation.Deformation(surface, variable.coefficient() + 1),
-                    1.0 / variable.scale());
+            case ASPHERIC_COEFFICIENT -> {
+                int order = variable.coefficient() + 1;
+                boolean radial = prescription._surfaces[variable.surface()].is_radial_asphere();
+                FederPerturbation.Parameter parameter = radial && order % 2 != 0
+                        ? new FederPerturbation.OddDeformation(surface, order)
+                        : new FederPerturbation.Deformation(surface, radial ? order / 2 : order);
+                yield new FederVariable(parameter, 1.0 / variable.scale());
+            }
         };
     }
 

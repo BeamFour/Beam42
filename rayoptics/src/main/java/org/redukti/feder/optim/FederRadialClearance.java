@@ -43,6 +43,17 @@ public record FederRadialClearance(int surface, double radius, double minimum) {
             loPower *= lo;
             hiPower *= hi;
         }
+        loPower = Math.sqrt(lo);
+        hiPower = Math.sqrt(hi);
+        for (int i = 0; i < Math.max(front.odd.length, back.odd.length); i++) {
+            double a = i < front.odd.length ? front.odd[i] : 0.0;
+            double b = i < back.odd.length ? back.odd[i] : 0.0;
+            double coefficient = (i + 1.5) * (b - a);
+            lower += Math.min(coefficient * loPower, coefficient * hiPower);
+            upper += Math.max(coefficient * loPower, coefficient * hiPower);
+            loPower *= lo;
+            hiPower *= hi;
+        }
         if (!Double.isFinite(lower) || !Double.isFinite(upper))
             return false;
         if (lower >= 0 || upper <= 0

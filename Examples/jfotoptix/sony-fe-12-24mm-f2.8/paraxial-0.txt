@@ -19,6 +19,6 @@ img_dist          15.55
 img_ht            21.59
 exp_dist         -26.17
 exp_radius        7.179
-na img          -0.1694
+na img          -0.1719
 n img             1.000
 optical invariant        3.711

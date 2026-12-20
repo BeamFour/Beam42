@@ -67,9 +67,6 @@ holds generated reports for many more lenses.
 * [LensTool2 command line tool](Documentation/LENSTOOL2.md) - options, input format and generated outputs.
 * [LensTool2 Optimizer](Documentation/OPTIMIZER.md) - describes how to set up optimization runs in the prescription file.
 * [Glass catalogs](Documentation/GLASS_CATALOGS.md) - glass catalogs used by Beam42.
-* [Analytical derivatives](Documentation/ANALYTICAL.md) - design and scope of the optimizer backend based on Feder's equations.
-* [Feder's equations, as implemented](Documentation/ANALYTICAL_EQUATIONS.md) - the formulas the backend implements, by equation number.
-* [Analytical derivatives: results](Documentation/ANALYTICAL_RESULTS.md) - validation of the backend against finite differences.
 * [rayoptics-cpp](https://github.com/BeamFour/rayoptics-cpp) - a faithful C++ port of the Java RayOptics module, maintained using LLMs.
 * [r/LensPatents](https://www.reddit.com/r/LensPatents/) - a related Reddit forum on lens patents and designs.
 

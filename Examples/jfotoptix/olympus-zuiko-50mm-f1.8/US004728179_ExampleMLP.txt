@@ -9,7 +9,7 @@ Image Height	43.2
 Magnification	0
 d0	Infinity
 Bf(p)	undefined
-Bf	37.86
+Bf	37.805
 [lens data]
 1	33.790	4.50	1.78472	30.82	25.68	FD11	Hoya
 2	130.283	0.15		30.82	

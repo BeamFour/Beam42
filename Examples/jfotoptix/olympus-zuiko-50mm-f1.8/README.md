@@ -13,7 +13,7 @@ Note that where glass types are shown the refractive index and abbe number is as
 | 8 | -490.538 | 5.6 | 24.18 | 1.8061 | 40.95 | Ohara | LAH53 |
 | 9 | -20.316 | 0.15 | 25.0 |  |  |  |
 | 10 | 246.577 | 3.23 | 26.14 | 1.8061 | 40.95 | Ohara | LAH53 |
-| 11 | -48.685 | 37.86 | 26.14 |  |  |  |
+| 11 | -48.685 | 37.805 | 26.14 |  |  |  |
 ## Layouts
 ![Layout Elements](./layoutonly.svg)
 ![Layout](./layout.svg)
@@ -36,7 +36,7 @@ Note that where glass types are shown the refractive index and abbe number is as
 | fno | 1.86
 | enp_dist_P | 24.031
 | enp_radius | 13.935
-| exp_dist_P' | -21.593
+| exp_dist_P' | -21.538
 | exp_radius | 15.979
 | m | -0
 | red | -1.9289949336647218E8
@@ -49,17 +49,17 @@ Note that where glass types are shown the refractive index and abbe number is as
 ## Spot Analysis
 | Field | Spot Mean Radius (µm) | Spot Max Radius (µm) |
 | ---   | ---              | ---             |
- | Field(x=0.0, y=0.0) | 14.094 | 25.336|
- | Field(x=0.0, y=0.1) | 15.811 | 60.115|
- | Field(x=0.0, y=0.2) | 23.082 | 118.535|
- | Field(x=0.0, y=0.3) | 36.728 | 195.471|
- | Field(x=0.0, y=0.4) | 45.493 | 223.774|
- | Field(x=0.0, y=0.5) | 48.455 | 199.944|
- | Field(x=0.0, y=0.6) | 51.055 | 188.891|
- | Field(x=0.0, y=0.7) | 52.447 | 207.531|
- | Field(x=0.0, y=0.8) | 56.253 | 254.576|
- | Field(x=0.0, y=0.9) | 60.595 | 282.219|
- | Field(x=0.0, y=1.0) | 64.909 | 283.296|
+ | Field(x=0.0, y=0.0) | 12.789 | 40.364|
+ | Field(x=0.0, y=0.1) | 16.295 | 75.103|
+ | Field(x=0.0, y=0.2) | 26.467 | 133.284|
+ | Field(x=0.0, y=0.3) | 41.766 | 209.859|
+ | Field(x=0.0, y=0.4) | 51.304 | 237.313|
+ | Field(x=0.0, y=0.5) | 54.767 | 212.489|
+ | Field(x=0.0, y=0.6) | 57.649 | 202.138|
+ | Field(x=0.0, y=0.7) | 59.006 | 222.074|
+ | Field(x=0.0, y=0.8) | 62.488 | 269.075|
+ | Field(x=0.0, y=0.9) | 66.332 | 295.985|
+ | Field(x=0.0, y=1.0) | 70.063 | 295.904|
 ## Polychromatic Geometric MTF
 ![Polychromatic Geometrical MTF](./mtf.svg)
 * 10=red,30=blue,50=black cycles/mm

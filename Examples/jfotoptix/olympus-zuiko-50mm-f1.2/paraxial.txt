@@ -1,22 +1,24 @@
-effective_focal_length 49.98766515835669
-back_focal_length      37.310368280829195
-optical_invariant      8.841043768032321
-object_distance        1.0E10
-image_distance         37.31
-power                  0.02000493515414422
-pp1_H                  47.88273769361107
-ppk_H'                 12.677296877527496
-ffl_F                  -2.1049274647456215
-fno                    1.2
-enp_dist_P             27.320732552117807
-enp_radius             20.82819387727029
-exp_dist_P'            -47.60757974657207
-exp_radius             35.382478448865804
-m                      7.3674341065643745E-6
-red                    -2.0004935149933326E8
-n_obj                  1.0
-n_img                  1.0
-img_ht                 21.21850504327757
-obj_ang                23.0
-obj_na                 2.082819382036614E-9
-img_na                 -0.38461538461538464
+efl               49.99
+f                 49.99
+f'                49.99
+ffl              -2.105
+pp1               47.88
+bfl               37.31
+ppk              -12.68
+pp sep           -14.03
+f/#               1.200
+m            -4.999e-09
+red          -2.000e+08
+obj_dist      1.000e+10
+obj_ang           23.00
+enp_dist          27.32
+enp_radius        20.84
+na obj        2.084e-09
+n obj             1.000
+img_dist          37.31
+img_ht            21.22
+exp_dist         -47.51
+exp_radius        35.39
+na img          -0.4168
+n img             1.000
+optical invariant        8.844

@@ -13,21 +13,21 @@ Total Length	46.54
 Image Height	43.2
 Magnification	0
 d0	Infinity
-Bf	37.31
+Bf	37.21034
 [lens data]
-1	41.0855	5.110	1.83481	41.82	42.82	J-LASF05
+1	41.0855	5.110	1.83481	41.82	42.82	LAH55	Ohara
 2	189.5010	0.095		41.82	
-3	27.4415	5.390	1.83400	37.96	37.19	S-LAH60
+3	27.4415	5.390	1.83400	37.96	37.19	LAH60	Ohara
 4	40.7050	1.440		34.22	
-5	63.1595	1.645	1.72825	34.22	28.46	S-TIH10
+5	63.1595	1.645	1.72825	34.22	28.46	PBH10	Ohara
 6	17.1520	8.268		27.82
 6AS	AS	8.707		27.475
-7	-16.4095	1.555	1.84666	27.60	23.90	S-TIH53
-8	-52.8845	5.745	1.67790	34.36	55.33	S-LAL12
+7	-16.4095	1.555	1.84666	27.60	23.90	PBH53	Ohara
+8	-52.8845	5.745	1.67790	34.36	55.33	LAL12	Ohara
 9	-23.8310	0.095		36.08	
-10	-81.7085	5.475	1.77250	38.37	49.60	TAF1
+10	-81.7085	5.475	1.77250	38.37	49.60	LAH66	Ohara
 11	-28.7585	0.095		38.37
-12	87.0250	2.910	1.79952	34.87	42.24	S-LAH52Q
+12	87.0250	2.910	1.79952	34.87	42.24	LAH52	Ohara
 13	-217.7490	Bf		34.87
 [figure]
 source	Data/US004099843_Figure01.png
@@ -35,3 +35,14 @@ originX	220.37
 originY	490.00
 ppmm	14.455
 [notes]
+[patent info]
+country	US
+number	US4099843
+example	EX 6
+year applied	1976
+inventors	Toshihiro Imai
+current assignee	Olympus Corp
+original assignee	Olympus Corp
+link	https://patents.google.com/patent/US4099843A/en
+[report data]
+lens name	Olympus Zuiko 50mm F1.2

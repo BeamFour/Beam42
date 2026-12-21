@@ -17,7 +17,7 @@ na obj        2.084e-09
 n obj             1.000
 img_dist          37.31
 img_ht            21.22
-exp_dist         -47.51
+exp_dist         -47.56
 exp_radius        35.39
 na img          -0.4168
 n img             1.000

@@ -13,7 +13,7 @@ Total Length	46.54
 Image Height	43.2
 Magnification	0
 d0	Infinity
-Bf	37.21034
+Bf	37.2635
 [lens data]
 1	41.0855	5.110	1.83481	41.82	42.82	LAH55	Ohara
 2	189.5010	0.095		41.82	

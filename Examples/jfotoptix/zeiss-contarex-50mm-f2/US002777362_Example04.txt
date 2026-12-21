@@ -1,0 +1,30 @@
+[descriptive data]
+title	US 2,777,362 Example 4
+[constants]
+[variable distances]
+Focal Length	50
+Angle of View	48
+F-Number	2
+Image Height	43.2
+Magnification	0
+d0	Infinity
+Bf(p)	undefined
+Bf	34.12
+[lens data]
+1	30.6068	3.244	1.69100	30.28	54.8
+2	70.5210	0.096		29.16	
+3	17.9705	6.459	1.60881	24.18	58.9
+4	-213.5825	0.859	1.56732	24.18	42.8
+5	11.7539	7.618		17.58	
+5AS	AS	6.311		16.606
+6	-13.2842	0.954	1.67270	15.90	32.2
+7	-177.1380	5.534	1.66672	20.88	48.4
+8	-17.2120	0.096		20.88	
+9	619.5400	3.530	1.69100	25.14	54.8
+10	-34.5900	Bf		25.64	
+[figure]
+source	Data/US002777362_Figure02.png
+originX	78.39
+originY	423.33
+ppmm	23.115
+[notes]

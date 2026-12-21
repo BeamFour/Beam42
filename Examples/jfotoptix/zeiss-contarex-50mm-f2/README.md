@@ -2,23 +2,23 @@
 ## Patent Information
 | Country | Patent Number | Example | Year of Application | Inventors | Organisation | Link |
 | ---     | ---           | ---     | ---                 | ---       | ---          | ---  |
-|US | US2777362 | EX 1 | 1957 | Berger Johannes | Carl Zeiss AG | [link](https://patents.google.com/patent/US2927507A/en) |
+|US | US2927507 | EX 1 | 1957 | Berger Johannes | Carl Zeiss AG | [link](https://patents.google.com/patent/US2927507A/en) |
 ## Surface Data
 Note that where glass types are shown the refractive index and abbe number is as per assigned glass type
 
 | ID  | Radius | Thickness | Diameter | nd  | vd  | Glass Make | Glass |
 | --- | ---    | ---       | ---      | --- | --- | ---        | ---   |
-| 1 | 31.89125 | 3.2805 | 31.24 | 1.744 | 44.9 |  |
+| 1 | 31.89125 | 3.2805 | 31.24 | 1.744 | 44.9 | Hoya | LAF2 |
 | 2 | 72.431 | 0.0995 | 30.64 |  |  |  |
-| 3 | 18.7246 | 5.567 | 25.22 | 1.62041 | 60.3 |  |
-| 4 | 0.0 | 1.0935 | 25.22 | 1.57501 | 41.3 |  |
+| 3 | 18.7246 | 5.567 | 25.22 | 1.62041 | 60.34 | Hoya | BACD16 |
+| 4 | 0.0 | 1.0935 | 25.22 | 1.57501 | 41.31 | SUMITA | LF7 |
 | 5 | 12.605 | 6.61075 | 18.66 |  |  |  |
 | 6 | AS | 6.61075 | 16.514 |  |  |  |
-| 7 | -15.5296 | 1.491 | 15.96 | 1.72825 | 28.3 |  |
-| 8 | -703.76 | 5.7655 | 21.54 | 1.744 | 44.9 |  |
+| 7 | -15.5296 | 1.491 | 15.96 | 1.72825 | 28.32 | Hoya | E-FD10 |
+| 8 | -703.76 | 5.7655 | 21.54 | 1.744 | 44.9 | Hoya | LAF2 |
 | 9 | -20.8589 | 0.0995 | 21.54 |  |  |  |
-| 10 | 693.7 | 4.2745 | 28.1 | 1.744 | 44.9 |  |
-| 11 | -39.0099 | 35.0 | 28.62 |  |  |  |
+| 10 | 693.7 | 4.2745 | 28.1 | 1.744 | 44.9 | Hoya | LAF2 |
+| 11 | -39.0099 | 34.8937 | 28.62 |  |  |  |
 ## Layouts
 ![Layout Elements](./layoutonly.svg)
 ![Layout](./layout.svg)
@@ -41,7 +41,7 @@ Note that where glass types are shown the refractive index and abbe number is as
 | fno | 2.108
 | enp_dist_P | 19.969
 | enp_radius | 11.862
-| exp_dist_P' | -24.036
+| exp_dist_P' | -23.93
 | exp_radius | 14.009
 | m | -0
 | red | -1.9999829095464566E8
@@ -54,17 +54,17 @@ Note that where glass types are shown the refractive index and abbe number is as
 ## Spot Analysis
 | Field | Spot Mean Radius (µm) | Spot Max Radius (µm) |
 | ---   | ---              | ---             |
- | Field(x=0.0, y=0.0) | 19.055 | 34.503|
- | Field(x=0.0, y=0.1) | 18.917 | 35.43|
- | Field(x=0.0, y=0.2) | 18.628 | 45.93|
- | Field(x=0.0, y=0.3) | 18.656 | 64.745|
- | Field(x=0.0, y=0.4) | 20.039 | 78.877|
- | Field(x=0.0, y=0.5) | 22.127 | 90.677|
- | Field(x=0.0, y=0.6) | 24.913 | 93.163|
- | Field(x=0.0, y=0.7) | 28.365 | 114.957|
- | Field(x=0.0, y=0.8) | 34.356 | 162.648|
- | Field(x=0.0, y=0.9) | 43.989 | 213.519|
- | Field(x=0.0, y=1.0) | 57.111 | 273.145|
+ | Field(x=0.0, y=0.0) | 8.948 | 30.01|
+ | Field(x=0.0, y=0.1) | 11.366 | 58.288|
+ | Field(x=0.0, y=0.2) | 14.67 | 71.403|
+ | Field(x=0.0, y=0.3) | 18.747 | 89.374|
+ | Field(x=0.0, y=0.4) | 24.248 | 102.784|
+ | Field(x=0.0, y=0.5) | 28.807 | 114.257|
+ | Field(x=0.0, y=0.6) | 33.236 | 116.199|
+ | Field(x=0.0, y=0.7) | 37.526 | 141.261|
+ | Field(x=0.0, y=0.8) | 43.646 | 189.327|
+ | Field(x=0.0, y=0.9) | 52.95 | 239.643|
+ | Field(x=0.0, y=1.0) | 65.723 | 298.489|
 ## Polychromatic Geometric MTF
 ![Polychromatic Geometrical MTF](./mtf.svg)
 * 10=red,30=blue,50=black cycles/mm
@@ -79,6 +79,6 @@ Note that where glass types are shown the refractive index and abbe number is as
 * [OpticalBench Compatible Data File, tab delimited](./prescription.txt)
 * [Zemax file](./US002927507_Example01.zmx)
 
-Generated from `US002927507_Example01.txt`, status **TODO**
+Generated from `US002927507_Example01.txt`, status **Candidate**
 
 Report / Zemax file generated using [Beam42](https://github.com/BeamFour/Beam42) on 2026-12-21

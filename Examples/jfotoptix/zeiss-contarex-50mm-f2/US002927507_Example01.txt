@@ -1,5 +1,5 @@
 [descriptive data]
-title	US 2,777,362 Example 1
+title	US US2927507 Example 1
 [constants]
 [variable distances]
 Focal Length	50
@@ -8,8 +8,7 @@ F-Number	2
 Image Height	43.2
 Magnification	0
 d0	Infinity
-Bf(p)	undefined
-Bf	35.01
+Bf	34.8937
 [lens data]
 1	31.89125	3.2805	1.744	31.24	44.9	LAF2	Hoya
 2	72.431	0.0995		30.64
@@ -30,7 +29,7 @@ ppmm	24.090
 [notes]
 [patent info]
 country	US
-number	US2777362
+number	US2927507
 example	EX 1
 year applied	1957
 inventors	Berger Johannes
@@ -39,4 +38,4 @@ original assignee	Carl Zeiss AG
 link	https://patents.google.com/patent/US2927507A/en
 [report data]
 lens name	Carl Zeiss Contarex 50mm f2 Planar
-status	Todo
+status	Candidate

@@ -1,0 +1,35 @@
+[descriptive data]
+title	US 4,728,179 Example 4
+[constants]
+Type	RCL
+Lateral Magnification	1.6437
+Lateral Magnification(m)	1.64375
+[variable distances]
+Focal Length	-72.62
+Angle of View	undefined
+F-Number	undefined
+Image Height	43.2
+Magnification	0
+d0	Infinity
+Bf	0
+[lens data]
+1	73.456	2.75	1.59270	21.98	35.29
+2	-70.009	0.22		21.98	
+3	161.207	1.00	1.78800	22.04	47.43
+4	19.715	0.34		19.37
+5	22.383	2.66	1.59270	20.06	35.29
+6	61.129	3.12		20.06	
+7	-31.928	1.00	1.83481	20.06	42.72
+8	157.797	0.12		20.06	
+9	36.597	6.43	1.54072	23.08	47.20
+10	-21.012	1.30	1.83481	23.08	42.72
+11	-50.113	41.13		24.96	
+[group data]
+L1-L3	1	6	-953.02
+[figure]
+source	Data/US004728179_Figure02.png
+originX	126.64
+originY	468.04
+ppmm	29.140
+[notes]
+Bill: d11 to achieve Lateral Magnification.

@@ -1,8 +1,5 @@
 [descriptive data]
 title	DE 1,170,157 Example 1 (Zeiss Planar f1.4 55mm)
-#patent	country	number	example	year	inventors	org	link
-patent	DE	DE 1170157	EX 1	1959	BERGER JOHANNES, LANGE DR. GUENTHER	Carl Zeiss	https://worldwide.espacenet.com/patent/search?q=pn%3DDE1170157B
-lens name	Zeiss Planar 55mm f1.4 for Contarex
 [constants]
 Scaled 55	1
 [variable distances]
@@ -43,3 +40,14 @@ originY	304.90
 ppmm	8.924
 [notes]
 Dibyendu: Added glass types and amended back focus
+[patent info]
+country	DE
+number	DE 1170157
+example	EX 1
+year applied	1959
+inventors	BERGER JOHANNES, LANGE DR. GUENTHER
+current assignee	Carl Zeiss
+original assignee	Carl Zeiss
+link	https://worldwide.espacenet.com/patent/search?q=pn%3DDE1170157B
+[report data]
+lens name	Zeiss Planar 55mm f1.4 for Contarex

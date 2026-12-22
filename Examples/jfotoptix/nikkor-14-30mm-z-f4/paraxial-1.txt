@@ -1,0 +1,24 @@
+efl               29.12
+f                 29.12
+f'                29.12
+ffl               3.457
+pp1               32.58
+bfl               37.09
+ppk               7.972
+pp sep            53.72
+f/#               4.008
+m            -2.912e-09
+red          -3.434e+08
+obj_dist      1.000e+10
+obj_ang           35.27
+enp_dist          17.02
+enp_radius        3.632
+na obj        3.632e-10
+n obj             1.000
+img_dist          37.09
+img_ht            20.59
+exp_dist         -25.41
+exp_radius        7.799
+na img          -0.1247
+n img             1.000
+optical invariant        2.569

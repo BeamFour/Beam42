@@ -7,8 +7,10 @@ Use --find to search for keys.
 
 The patent lens-bench names is looked up on the PhotonsToPhotos Optical Bench.
 If it is there, that prescription is the baseline and lens-bench supplies glass
-names and corrections; every number changed is listed. If it is not there, the
-prescription is built from lens-bench alone. --no-obench skips the lookup.
+names and corrections; every number changed is listed. The original is saved
+unchanged under its Optical Bench name, and the amended version beside it with a
+-lens-bench suffix. If it is not there, the prescription is built from
+lens-bench alone, without the suffix. --no-obench skips the lookup.
 
 The output follows the layout described in Documentation/LENSTOOL2.md. Glass
 index and Abbe number are taken from Documentation/GLASS_CATALOGS.md, so the
@@ -213,17 +215,21 @@ def find(lens_dir, text):
 # ---------------------------------------------------------------- Optical Bench
 
 def fetch(url):
-    """Text at url, or None if it does not exist."""
+    """Bytes at url, or None if it does not exist."""
     try:
         req = urllib.request.Request(url, headers={"User-Agent": "lensbench_import"})
         with urllib.request.urlopen(req, timeout=30) as r:
-            return r.read().decode("utf8", errors="replace")
+            return r.read()
     except urllib.error.HTTPError as e:
         if e.code == 404:
             return None
         die(f"{url} returned HTTP {e.code}; --no-obench skips the Optical Bench")
     except OSError as e:
         die(f"could not reach {url}: {e}; --no-obench skips the Optical Bench")
+
+
+def decode(raw):
+    return (raw or b"").decode("utf8", errors="replace")
 
 
 def patent_parts(text):
@@ -257,12 +263,12 @@ def example_number(text):
 
 
 def find_baseline(patent, example):
-    """(file name, text, description) from the Optical Bench, or None."""
+    """(file name, original bytes, description) from the Optical Bench, or None."""
     parts = patent_parts(patent)
     if not parts:
         print(f"patent '{patent}' is not in a form that can be looked up", file=sys.stderr)
         return None
-    hub = fetch(OBENCH + "OpticalBenchHub.htm") or ""
+    hub = decode(fetch(OBENCH + "OpticalBenchHub.htm"))
     listed = {}
     for m in re.finditer(r"PatentID: '([^']*)', ExampleID: '([^']*)', TaleID: '([^']*)', Description: '((?:[^'\\]|\\.)*)'", hub):
         pid, eid, tale, desc = m.groups()
@@ -280,9 +286,9 @@ def find_baseline(patent, example):
         stem = f"{obench_number(parts)}_Example{example:02d}"
         names = [stem + "P.txt", stem + ".txt"]
     for n in names:
-        text = fetch(OBENCH + "Data/" + n)
-        if text and "[lens data]" in text:
-            return n, text, listed.get(n, (None, None))[1]
+        raw = fetch(OBENCH + "Data/" + n)
+        if "[lens data]" in decode(raw):
+            return n, raw, listed.get(n, (None, None))[1]
     if listed:
         print("the Optical Bench has other examples of this patent: " + ", ".join(sorted(listed)), file=sys.stderr)
     return None
@@ -570,9 +576,9 @@ def main():
     ap.add_argument("--obench-file", metavar="NAME", help="Optical Bench file to use as the baseline, e.g. JP2023-039817_Example02P; "
                                                           "a local file is also accepted")
     ap.add_argument("--out-dir", metavar="DIR", help="folder to write into (default: jfotoptix/KEY beside this script)")
-    ap.add_argument("--out-name", metavar="FILE", help="file name (default: the Optical Bench name, else <patent number>_Example<nn>.txt, else KEY.txt)")
+    ap.add_argument("--out-name", metavar="FILE", help="file name (default: the Optical Bench name with a -lens-bench suffix, else <patent number>_Example<nn>.txt, else KEY.txt)")
     ap.add_argument("--stdout", action="store_true", help="print the prescription instead of writing a file")
-    ap.add_argument("--force", action="store_true", help="overwrite an existing file")
+    ap.add_argument("--force", action="store_true", help="overwrite an existing output file; a saved Optical Bench original is never overwritten")
     ap.add_argument("--name", help="lens name for the report (default: the Optical Bench description, else the lens-bench name)")
     ap.add_argument("--focal-length", type=pair, metavar="F[,F]", help="focal length to record; two values for a zoom")
     ap.add_argument("--fno", type=pair, metavar="N[,N]", help="f-number to record; two values for a zoom")
@@ -654,13 +660,14 @@ def main():
     # baseline
     found = None
     if a.obench_file and os.path.exists(a.obench_file):
-        found = os.path.basename(a.obench_file), open(a.obench_file, encoding="utf8").read(), None
+        with open(a.obench_file, "rb") as f:
+            found = os.path.basename(a.obench_file), f.read(), None
     elif a.obench_file:
         fname = a.obench_file if a.obench_file.endswith(".txt") else a.obench_file + ".txt"
-        text = fetch(OBENCH + "Data/" + fname)
-        if not text or "[lens data]" not in text:
+        raw = fetch(OBENCH + "Data/" + fname)
+        if "[lens data]" not in decode(raw):
             die(f"{fname} is not on the Optical Bench")
-        found = fname, text, None
+        found = fname, raw, None
     elif not a.no_obench:
         lookup = number or (entry.get("spec") or {}).get("patent")
         ex = example_number(example)
@@ -710,7 +717,7 @@ def main():
     out_name = a.out_name
     if not out_name:
         if found:
-            out_name = found[0]
+            out_name = "-lens-bench".join(os.path.splitext(found[0]))
         elif number and example and str(example).isdigit():
             out_name = f"{number}_Example{int(example):02d}.txt"
         else:
@@ -718,15 +725,31 @@ def main():
     path = os.path.join(out_dir, out_name)
     if os.path.exists(path) and not a.force:
         die(f"{path} exists; pass --force to overwrite")
+    if found and os.path.normcase(out_name) == os.path.normcase(found[0]):
+        die(f"--out-name {out_name} is the name of the Optical Bench original; choose another")
     os.makedirs(out_dir, exist_ok=True)
+    if found:
+        save_original(os.path.join(out_dir, found[0]), found[1])
     with open(path, "w", encoding="utf8", newline="\n") as f:
         f.write(text)
     print("wrote " + path, file=sys.stderr)
 
 
+def save_original(path, raw):
+    """Keep the Optical Bench file as downloaded. An existing file is left alone: it may have been edited."""
+    if not os.path.exists(path):
+        with open(path, "wb") as f:
+            f.write(raw)
+        print("wrote " + path + " (original)", file=sys.stderr)
+        return
+    with open(path, "rb") as f:
+        if f.read().replace(b"\r\n", b"\n") != raw.replace(b"\r\n", b"\n"):
+            print(f"warning: {path} exists and differs from the Optical Bench original; it was not changed", file=sys.stderr)
+
+
 def with_baseline(a, j, entry, found, surfs, stop, ends, patent, fnos, given, angle):
-    fname, text, description = found
-    base = Baseline(text)
+    fname, raw, description = found
+    base = Baseline(decode(raw))
     name = a.name or description or j.get("name") or a.key
     columns = match_columns(base, ends)
     print(f"baseline: Optical Bench {fname}", file=sys.stderr)

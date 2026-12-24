@@ -1,5 +1,5 @@
 [descriptive data]
-title	US11199683 Example 4A (Leica Apo-Summicron-SL 50 f/2)
+title	US11199683 Example 4 (Leica Apo-Summicron-SL 50 f/2)
 [constants]
 [variable distances]
 Focal Length	50.0
@@ -44,7 +44,7 @@ Specs from lens-bench (https://anvcor.github.io/lens-bench)
 [patent info]
 country	US
 number	US11199683
-example	04
+example	4
 year applied	2016
 inventors	Dietmar Stuible,Sigrun Kammans
 current assignee	Leica Camera AG

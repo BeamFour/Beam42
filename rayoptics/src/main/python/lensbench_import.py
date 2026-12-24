@@ -20,12 +20,12 @@ usage:
   lensbench_import.py --find summicron-sl
   lensbench_import.py KEY [options]
 
-examples:
-  lensbench_import.py sony-fe-70-200mm-f2-8-gm-oss-ii --out-dir jfotoptix/sony-70-200
+examples, from the repository root:
+  lensbench_import.py sony-fe-70-200mm-f2-8-gm-oss-ii --out-dir Examples/jfotoptix/sony-70-200
   lensbench_import.py leica-apo-summicron-sl-35mm-f2-asph --fno 2 \\
       --name "Leica Apo-Summicron-SL 35 f/2" \\
-      --patent-from jfotoptix/leica-sl-apo-summicron-50mm-f2/US11199683_Example01.txt \\
-      --example 3 --out-dir jfotoptix/leica-sl-apo-summicron-35mm-f2
+      --patent-from Examples/jfotoptix/leica-sl-apo-summicron-50mm-f2/US11199683_Example01.txt \\
+      --example 3 --out-dir Examples/jfotoptix/leica-sl-apo-summicron-35mm-f2
 
 Zooms: only the shortest and longest focal lengths, focused at infinity, are
 taken from lens-bench. They are selected by the scenarios row. With a baseline,
@@ -53,7 +53,7 @@ import urllib.error
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-REPO = os.path.dirname(HERE)
+REPO = os.path.normpath(os.path.join(HERE, "..", "..", "..", ".."))     # HERE is rayoptics/src/main/python
 CATALOG_SUFFIXES = ("hoya", "ohara", "schott", "hikari", "corning", "sumita", "cdgm")
 OBENCH = "https://www.photonstophotos.net/GeneralTopics/Lenses/OpticalBench/"
 FOCAL_MATCH = 0.03      # how far the two sources may differ in focal length
@@ -575,7 +575,7 @@ def main():
     ap.add_argument("--no-obench", action="store_true", help="do not look for a baseline on the Optical Bench")
     ap.add_argument("--obench-file", metavar="NAME", help="Optical Bench file to use as the baseline, e.g. JP2023-039817_Example02P; "
                                                           "a local file is also accepted")
-    ap.add_argument("--out-dir", metavar="DIR", help="folder to write into (default: jfotoptix/KEY beside this script)")
+    ap.add_argument("--out-dir", metavar="DIR", help="folder to write into (default: Examples/jfotoptix/KEY in this repository)")
     ap.add_argument("--out-name", metavar="FILE", help="file name (default: the Optical Bench name with a -lens-bench suffix, else <patent number>_Example<nn>.txt, else KEY.txt)")
     ap.add_argument("--stdout", action="store_true", help="print the prescription instead of writing a file")
     ap.add_argument("--force", action="store_true", help="overwrite an existing output file; a saved Optical Bench original is never overwritten")
@@ -713,7 +713,7 @@ def main():
     if a.stdout:
         sys.stdout.write(text)
         return
-    out_dir = a.out_dir or os.path.join(HERE, "jfotoptix", a.key)
+    out_dir = a.out_dir or os.path.join(REPO, "Examples", "jfotoptix", a.key)
     out_name = a.out_name
     if not out_name:
         if found:

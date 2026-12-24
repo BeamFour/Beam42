@@ -1,0 +1,11 @@
+Field Field(x=0.0, y=0.0) mean radius 1.8525557693887207 max radius 3.8191250931437963
+Field Field(x=0.0, y=0.1) mean radius 2.2123972305573005 max radius 8.250567949573247
+Field Field(x=0.0, y=0.2) mean radius 2.7093718385715055 max radius 10.582576005684722
+Field Field(x=0.0, y=0.3) mean radius 2.9985239128070997 max radius 11.477497569727213
+Field Field(x=0.0, y=0.4) mean radius 2.982141250912059 max radius 10.862756998529479
+Field Field(x=0.0, y=0.5) mean radius 2.930000903956121 max radius 9.22376073438731
+Field Field(x=0.0, y=0.6) mean radius 2.987014791344436 max radius 10.339868043580681
+Field Field(x=0.0, y=0.7) mean radius 3.233000717646165 max radius 12.522708531439497
+Field Field(x=0.0, y=0.8) mean radius 3.5590995851656704 max radius 14.06062284632872
+Field Field(x=0.0, y=0.9) mean radius 3.771574251013 max radius 14.262653541392192
+Field Field(x=0.0, y=1.0) mean radius 3.5916656316128126 max radius 12.986603352433699

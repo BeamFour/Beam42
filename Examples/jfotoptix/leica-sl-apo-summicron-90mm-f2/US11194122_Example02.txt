@@ -1,0 +1,49 @@
+[descriptive data]
+title	US11194122 Example 2 (Leica Apo-Summicron-SL 90 f/2)
+[constants]
+[variable distances]
+Focal Length	90.0
+Angle of View	26.9
+F-Number	2.0
+Image Height	43.28
+Magnification	0
+Bf	0.800	0.800	0.800
+[lens data]
+1	60.3468241394	5.85	1.84666	50.7	23.78	S-TIH53	Ohara
+2	160.418307971	1.0		49.5
+3	53.758173438	7.3	1.497	45.1	81.55	S-FPL51	Ohara
+4	277.498146003	2.75		41.9
+5	59.6783604131	5.1	1.497	36.1	81.55	S-FPL51	Ohara
+6	-222.191230902	1.5	1.74	34.8	28.3	S-TIH3	Ohara
+7	30.916118254	11.8		31.2
+8	33.8604389531	4.15	1.497	29.1	81.55	S-FPL51	Ohara
+9	452.955490187	1.75		28.7
+10	138.797636566	1.5	1.72047	27.3	34.7	N-KZFS8	Schott
+11	32.6744677586	5.1		25.8
+12	AS	12.75		25.2076
+13	-55.8615639571	5.6	1.5168	23.5	64.17	N-BK7	Schott
+14	-40.8658168797	7.45		23.7
+15	54.1338218479	4.65	1.603	31.3	65.44	S-PHM53	Ohara
+16	-166.262018744	3.3		31.4
+17	-2704.93101569	7.5	2.001	31.9	29.14	S-LAH99	Ohara
+18	-34.9180797101	5.25	1.65412	32.1	39.68	S-NBH5	Ohara
+19	93.2991183861	7.65		31.3
+20	-29.2368829779	1.5	1.62004	31.3	36.26	S-TIM2	Ohara
+21	-105.522939479	13.8		33.5
+22	CG	1.410	1.51680	44.0	64.20	BSC7
+23	CG	0.800		44.0
+[aspherical data]
+5	59.6783604131	0.00	-1.12816940718e-06	-1.03842664933e-10	-1.21031761201e-12	1.16262357722e-15
+[notes]
+Specs from lens-bench (https://anvcor.github.io/lens-bench)
+[patent info]
+country	US
+number	US11194122
+example	2
+year applied	2016
+inventors	Dietmar Stuible,Sigrun Kammans
+current assignee	Leica Camera AG
+original assignee	Leica Camera AG
+link	https://patents.google.com/patent/US11194122B2/en
+[report data]
+lens name	Leica Apo-Summicron-SL 90 f/2 ASPH (via lens-bench)

@@ -1,0 +1,49 @@
+[descriptive data]
+title	US11194122 Example 1 (Leica Apo-Summicron-SL 75 f/2)
+[constants]
+[variable distances]
+Focal Length	75.0
+Angle of View	32.0
+F-Number	2.0
+Image Height	43.28
+Magnification	0
+Bf	0.800	0.800	0.800
+[lens data]
+1	64.2365095406	5.5	1.84666	47.1	23.78	S-TIH53	Ohara
+2	345.611505375	3.0		45.9
+3	249.325995587	3.0	1.497	42.1	81.55	S-FPL51	Ohara
+4	1875.29062164	2.05		40.5
+5	56.121412592	6.35	1.618	35.6	63.33	S-PHM52	Ohara
+6	-126.56892276	1.5	1.80518	34.1	25.43	S-TIH6	Ohara
+7	38.2814719971	9.65		30.3
+8	35.8972535029	4.25	1.497	27.0	81.55	S-FPL51	Ohara
+9	314.712082114	1.85		26.4
+10	128.443164153	2.4	1.59551	25.0	39.24	S-TIM8	Ohara
+11	31.9236194483	4.2		23.5
+12	AS	7.2		23.2045
+13	-53.3150305044	11.0	1.883	22.4	40.77	S-LAH58	Ohara
+14	-46.6315272264	7.85		23.7
+15	50.9394452682	4.7	1.618	31.3	63.33	S-PHM52	Ohara
+16	-181.244961893	3.0		31.4
+17	-7297.7840815	7.5	1.883	31.8	40.77	S-LAH58	Ohara
+18	-32.9517396727	5.25	1.61336	32.1	44.49	N-KZFS4	Schott
+19	103.613725073	7.7		31.3
+20	-29.1154427887	1.5	1.58144	31.3	40.75	S-TIL25	Ohara
+21	-101.435760411	14.15		33.5
+22	CG	1.410	1.51680	44.0	64.20	BSC7
+23	CG	0.800		44.0
+[aspherical data]
+5	56.121412592	0.00	-1.10466137953e-06	-3.19557097978e-10	-1.80804973264e-12	1.80472835137e-15
+[notes]
+Specs from lens-bench (https://anvcor.github.io/lens-bench)
+[patent info]
+country	US
+number	US11194122
+example	1
+year applied	2016
+inventors	Dietmar Stuible,Sigrun Kammans
+current assignee	Leica Camera AG
+original assignee	Leica Camera AG
+link	https://patents.google.com/patent/US11194122B2/en
+[report data]
+lens name	Leica Apo-Summicron-SL 75 f/2 ASPH (via lens-bench)
